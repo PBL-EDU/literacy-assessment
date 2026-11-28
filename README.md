@@ -103,7 +103,7 @@ The server source is kept on the separate Git branch `server`:
 server
 ```
 
-The first deployment is a **single-tenant private deployment** for an organization. Multi-tenant SaaS is a later deployment mode, not required for the plugin.
+The product is deployed as a **single-tenant private deployment** for one organization. Multi-tenant SaaS is not part of the current product.
 
 ## Data and privacy
 
@@ -171,6 +171,6 @@ https://action.dreamook.com/
 https://action.dreamook.com/admin
 ```
 
-组织服务端代码在独立分支 `server`，不进入 Obsidian 插件发布包。首期采用单组织私有化部署，多租户 SaaS 后置。
+组织服务端代码在独立分支 `server`，不进入 Obsidian 插件发布包。采用单组织私有化部署，不做多租户 SaaS。
 
 详细用法见[使用指南](docs/使用指南.md)和[1.0.1 Release notes](docs/release-notes-v1.0.1.md)。
