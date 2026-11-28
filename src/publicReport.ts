@@ -1,0 +1,233 @@
+import { App, Modal, Notice, Setting } from "obsidian";
+import type { AssessmentSettings } from "./types";
+import { splitFrontmatter } from "./core";
+import { readText } from "./vault";
+import { isApproved, readReview } from "./review";
+import { orgCreatePublication, orgMyPublications, orgReviewPublication } from "./org";
+
+interface PublicDraft {
+  title: string;
+  summary: string;
+  visibility: "public" | "unlisted";
+  consent: boolean;
+  type: "project" | "action";
+  sourceId: string;
+  sourceVersion: string;
+  snapshot: Record<string, unknown>;
+}
+
+function firstHeading(body: string, fallback: string): string {
+  const match = /^#\s+(.+)$/m.exec(body);
+  return (match?.[1] ?? fallback).trim();
+}
+
+function firstParagraph(body: string): string {
+  const lines = body.split(/\r?\n/);
+  for (const line of lines) {
+    const text = line.trim();
+    if (text && !text.startsWith("#") && !text.startsWith("|") && !text.startsWith(">") && !text.startsWith("-")) {
+      return text.slice(0, 500);
+    }
+  }
+  return "";
+}
+
+function buildSections(body: string): Array<{ title: string; body: string }> {
+  const sections: Array<{ title: string; body: string }> = [];
+  const matches = [...body.matchAll(/^##\s+(.+)$/gm)];
+  for (let i = 0; i < matches.length; i += 1) {
+    const title = (matches[i][1] ?? "").trim();
+    if (/审核|内部|证据|学员|学生|参与者|证据索引/.test(title)) continue;
+    const start = (matches[i].index ?? 0) + matches[i][0].length;
+    const end = i + 1 < matches.length ? matches[i + 1].index ?? body.length : body.length;
+    const content = body.slice(start, end).replace(/^#+\s+/gm, "").trim();
+    if (content) sections.push({ title, body: content.slice(0, 6000) });
+  }
+  return sections.slice(0, 12);
+}
+
+function parseDraft(markdown: string, path: string, settings: AssessmentSettings): PublicDraft {
+  const { frontmatter, body } = splitFrontmatter(markdown);
+  const fm = (key: string): string => {
+    const match = new RegExp(`^${key}\\s*:\\s*(.+)$`, "im").exec(frontmatter);
+    return match ? match[1].replace(/^["']|["']$/g, "").trim() : "";
+  };
+  const reportType = fm("type");
+  const type: "project" | "action" = reportType === "stage-report" || reportType === "overview-report" ? "project" : "action";
+  const title = fm("title") || firstHeading(body, path.split("/").pop()?.replace(/\.md$/, "") || "公开报告");
+  return {
+    title,
+    summary: firstParagraph(body).slice(0, 1000),
+    visibility: "public",
+    consent: false,
+    type,
+    sourceId: path,
+    sourceVersion: String(Date.now()),
+    snapshot: {
+      organization: settings.orgName,
+      projectName: fm("project") || fm("series"),
+      teamName: settings.orgTeamName,
+      summary: firstParagraph(body).slice(0, 1000),
+      sections: buildSections(body),
+    },
+  };
+}
+
+export class PublicReportModal extends Modal {
+  private title: string;
+  private summary: string;
+  private visibility: "public" | "unlisted" = "public";
+  private consent = false;
+
+  constructor(
+    app: App,
+    private readonly draft: PublicDraft,
+    private readonly onSubmit: (draft: PublicDraft) => Promise<void>,
+  ) {
+    super(app);
+    this.title = draft.title;
+    this.summary = draft.summary;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "生成公开报告" });
+    contentEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "公开页是审核后的快照。请确认已取得监护人公开授权，且不包含可识别人脸、原始录音和完整内部报告。",
+    });
+    new Setting(contentEl)
+      .setName("公开标题")
+      .addText((text) => text.setValue(this.title).onChange((value) => (this.title = value.trim())));
+    new Setting(contentEl)
+      .setName("公开摘要")
+      .addTextArea((area) => {
+        area.setValue(this.summary).onChange((value) => (this.summary = value.trim()));
+        area.inputEl.rows = 4;
+      });
+    new Setting(contentEl)
+      .setName("可见性")
+      .setDesc("公开目录允许搜索；仅分享链接不会被收录。")
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption("unlisted", "仅分享链接")
+          .addOption("public", "公开目录")
+          .setValue(this.visibility)
+          .onChange((value) => (this.visibility = value === "public" ? "public" : "unlisted")),
+      );
+    new Setting(contentEl)
+      .setName("监护人公开授权")
+      .setDesc("必须由团队/导师确认已取得授权。没有授权不能发布。")
+      .addToggle((toggle) => toggle.setValue(false).onChange((value) => (this.consent = value)));
+    new Setting(contentEl)
+      .addButton((button) => button.setButtonText("取消").onClick(() => this.close()))
+      .addButton((button) =>
+        button
+          .setButtonText("提交一线团队审核")
+          .setCta()
+          .onClick(async () => {
+            if (!this.title) {
+              new Notice("请填写公开标题。");
+              return;
+            }
+            if (!this.consent) {
+              new Notice("请先确认监护人公开授权。");
+              return;
+            }
+            button.setDisabled(true);
+            try {
+              await this.onSubmit({
+                ...this.draft,
+                title: this.title,
+                summary: this.summary,
+                visibility: this.visibility,
+                consent: this.consent,
+                snapshot: { ...this.draft.snapshot, summary: this.summary },
+              });
+              this.close();
+            } catch (error) {
+              new Notice(error instanceof Error ? error.message : String(error), 9000);
+            } finally {
+              button.setDisabled(false);
+            }
+          }),
+      );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+export async function preparePublicReport(app: App, settings: AssessmentSettings): Promise<void> {
+  const file = app.workspace.getActiveFile();
+  if (!file || file.extension !== "md") {
+    new Notice("请先打开一份项目报告或行动报告。", 8000);
+    return;
+  }
+  if (!isApproved(await readReview(app, file.path))) {
+    new Notice("这份报告还没有通过内部审核，不能生成公开版。", 8000);
+    return;
+  }
+  const markdown = await readText(app, file.path);
+  const draft = parseDraft(markdown, file.path, settings);
+  new PublicReportModal(app, draft, async (value) => {
+    const publication = await orgCreatePublication({
+      type: value.type,
+      title: value.title,
+      summary: value.summary,
+      visibility: value.visibility,
+      consentStatus: "confirmed",
+      sourceId: value.sourceId,
+      sourceVersion: value.sourceVersion,
+      snapshot: value.snapshot,
+    });
+    new Notice(`已提交一线团队审核：${publication.title}`, 8000);
+  }).open();
+}
+
+export class PublicReviewModal extends Modal {
+  constructor(
+    app: App,
+    private readonly rows: Awaited<ReturnType<typeof orgMyPublications>>,
+    private readonly refresh: () => void,
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "一线团队公开报告审核" });
+    const submitted = this.rows.filter((row) => row.status === "submitted");
+    if (!submitted.length) {
+      contentEl.createEl("p", { cls: "la-hint", text: "没有待审核的公开报告。" });
+      return;
+    }
+    for (const row of submitted) {
+      const box = contentEl.createDiv({ cls: "la-publication-review-row" });
+      box.createEl("b", { text: row.title });
+      box.createEl("small", { text: ` ${row.type === "project" ? "项目报告" : "行动报告"} · ${row.visibility}` });
+      box.createEl("button", { text: "审核通过" }).onclick = async () => {
+        try {
+          await orgReviewPublication(row.id);
+          new Notice("已通过一线团队审核，等待组织管理员发布。");
+          this.close();
+          this.refresh();
+        } catch (error) {
+          new Notice(error instanceof Error ? error.message : String(error), 9000);
+        }
+      };
+    }
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+export async function openPublicReview(app: App): Promise<void> {
+  const rows = await orgMyPublications();
+  new PublicReviewModal(app, rows, () => void openPublicReview(app)).open();
+}

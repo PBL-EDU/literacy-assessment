@@ -279,6 +279,36 @@ export async function orgStudentSummaries(): Promise<{ students: OrgStudentSumma
   };
 }
 
+export interface OrgPublication {
+  id: string;
+  type: "project" | "action" | "student";
+  title: string;
+  status: string;
+  visibility: string;
+  slug: string;
+  access_token?: string | null;
+}
+
+export async function orgCreatePublication(payload: Record<string, unknown>): Promise<OrgPublication> {
+  const response = await authorizedRequest("/api/publications", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (response.status >= 400) throw new OrgHttpError(response.status, response.text);
+  return (JSON.parse(response.text) as { publication: OrgPublication }).publication;
+}
+
+export async function orgMyPublications(): Promise<OrgPublication[]> {
+  const data = (await orgGet("/api/publications")) as { publications?: OrgPublication[] };
+  return data.publications ?? [];
+}
+
+export async function orgReviewPublication(id: string): Promise<void> {
+  const response = await authorizedRequest(`/api/publications/${encodeURIComponent(id)}/review`, { method: "POST" });
+  if (response.status >= 400) throw new OrgHttpError(response.status, response.text);
+}
+
 export async function orgSyncStudentSummaries(students: unknown[]): Promise<{ synced: number }> {
   const response = await authorizedRequest("/api/students/sync", {
     method: "POST",
