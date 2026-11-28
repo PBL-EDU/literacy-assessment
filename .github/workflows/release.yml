@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - "*"
+      - "*.*.*"
 
 permissions:
   contents: write
@@ -22,11 +22,28 @@ jobs:
         with:
           node-version: 20
 
+      - name: Validate tag, manifest, package and release notes
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          MANIFEST="$(node -p "require('./manifest.json').version")"
+          PACKAGE="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$MANIFEST" ] || [ "$TAG" != "$PACKAGE" ]; then
+            echo "Tag $TAG must match manifest $MANIFEST and package $PACKAGE."
+            exit 1
+          fi
+          NOTES="docs/release-notes-v${TAG}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "Missing release notes: $NOTES"
+            exit 1
+          fi
+          echo "NOTES=$NOTES" >> "$GITHUB_ENV"
+
       - name: Install dependencies
         run: npm ci
 
-      - name: Build plugin
-        run: npm run build
+      - name: Verify
+        run: npm run verify
 
       - name: Package release
         run: |
@@ -52,5 +69,5 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             release/main.js release/manifest.json release/styles.css \
             --title "${GITHUB_REF_NAME}" \
-            --notes-file "docs/release-notes-v1.0.3.md" \
+            --notes-file "$NOTES" \
             --latest

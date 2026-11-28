@@ -1,0 +1,13 @@
+{
+  "plugin": "1.0.4",
+  "server": {
+    "min": "1.0.2",
+    "max": "1.9.x"
+  },
+  "obsidian": {
+    "min": "1.13.0"
+  },
+  "dataSettingsSchema": 1,
+  "vaultLayout": 2,
+  "dbMigrationHead": "0008"
+}

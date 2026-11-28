@@ -517,7 +517,7 @@ export default class LiteracyAssessmentPlugin extends Plugin {
     }
 
     const ok = await this.confirm(
-      `本次将把 ${media.length} 个录音/视频/图片/文档发送到设置里的 AI 服务（文本：${this.settings.aiBaseUrl}；OCR：${this.settings.ocrBaseUrl}）。素材只从你的电脑直接发往该服务，不经过白日梦服务器。`,
+      `本次将把 ${media.length} 个录音/视频/图片/文档发送到 AI 服务。${this.settings.orgRefreshToken ? `组织模式下，请求会先经过组织服务器（${this.settings.orgServerUrl}）再转发到组织配置的 AI 服务，组织会记录用量。` : `个人模式下，素材从你的电脑直接发往设置的服务（${this.settings.aiBaseUrl}）。`}`,
     );
     if (!ok) return;
 

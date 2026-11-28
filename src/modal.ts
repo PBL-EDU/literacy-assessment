@@ -1032,7 +1032,7 @@ export class ConfirmUploadModal extends Modal {
       this.confirmed = checkbox.checked;
     });
     row.createSpan({
-      text: "我确认已取得必要的监护人/机构同意，并了解这些素材会发送到设置里配置的 AI 服务；报告由我确认后再使用。",
+      text: "我确认已取得必要的监护人/机构同意，并了解这些素材会发送到 AI 服务；组织模式下请求会经组织服务器转发，组织会记录用量。报告由我确认后再使用。",
     });
 
     new Setting(contentEl)

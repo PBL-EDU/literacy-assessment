@@ -287,6 +287,7 @@ export interface OrgPublication {
   visibility: string;
   slug: string;
   access_token?: string | null;
+  snapshot?: { summary?: string; sections?: Array<{ title?: string; body?: string }> };
 }
 
 export async function orgCreatePublication(payload: Record<string, unknown>): Promise<OrgPublication> {
@@ -301,7 +302,10 @@ export async function orgCreatePublication(payload: Record<string, unknown>): Pr
 
 export async function orgMyPublications(): Promise<OrgPublication[]> {
   const data = (await orgGet("/api/publications")) as { publications?: OrgPublication[] };
-  return data.publications ?? [];
+  return (data.publications ?? []).map((item) => ({
+    ...item,
+    snapshot: item.snapshot ?? (item as unknown as { snapshot_json?: OrgPublication["snapshot"] }).snapshot_json,
+  }));
 }
 
 export async function orgReviewPublication(id: string): Promise<void> {

@@ -5,6 +5,7 @@ import { listActivities, readText } from "./vault";
 import { isApproved, readReview } from "./review";
 import { readProfile } from "./profile";
 import { listStudents } from "./stage";
+import { getAliasMap } from "./external";
 import { orgCreatePublication, orgMyPublications, orgReviewPublication } from "./org";
 
 interface PublicDraft {
@@ -39,7 +40,8 @@ function buildSections(body: string): Array<{ title: string; body: string }> {
   const matches = [...body.matchAll(/^##\s+(.+)$/gm)];
   for (let i = 0; i < matches.length; i += 1) {
     const title = (matches[i][1] ?? "").trim();
-    if (/审核|内部|证据|学员|学生|参与者|证据索引/.test(title)) continue;
+    if (/审核|内部|证据|观察|学员|学生|参与者|反馈|风险|索引/.test(title)) continue;
+    if (!/项目|背景|概述|行动|过程|发现|成长|变化|复盘|下一步|结果|影响|计划|目标|进展|建议/.test(title)) continue;
     const start = (matches[i].index ?? 0) + matches[i][0].length;
     const end = i + 1 < matches.length ? matches[i + 1].index ?? body.length : body.length;
     const content = body.slice(start, end).replace(/^#+\s+/gm, "").trim();
@@ -73,6 +75,33 @@ function parseDraft(markdown: string, path: string, settings: AssessmentSettings
       sections: buildSections(body),
     },
   };
+}
+
+async function redactPublicSnapshot(
+  app: App,
+  settings: AssessmentSettings,
+  snapshot: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const names = await listStudents(app, settings);
+  const aliases = await getAliasMap(app, settings, names);
+  const sorted = [...aliases.keys()].sort((a, b) => b.length - a.length);
+  const replace = (value: unknown): unknown => {
+    if (typeof value === "string") {
+      let text = value
+        .replace(/!\[\[[^\]]+\]\]/g, "（图片略）")
+        .replace(/\[\[[^\]]*\/03_学员\/[^\]]*\]\]/g, "（同学）");
+      for (const name of sorted) text = text.split(name).join(aliases.get(name) ?? "同学");
+      return text;
+    }
+    if (Array.isArray(value)) return value.map(replace);
+    if (value && typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value as Record<string, unknown>)) out[key] = replace(item);
+      return out;
+    }
+    return value;
+  };
+  return replace(snapshot) as Record<string, unknown>;
 }
 
 export class PublicReportModal extends Modal {
@@ -181,9 +210,10 @@ export async function preparePublicReport(app: App, settings: AssessmentSettings
       summary: value.summary,
       visibility: value.visibility,
       consentStatus: "confirmed",
+      consent: { scope: "项目/行动公开报告", method: "团队/导师确认", obtainedBy: settings.orgMemberName, obtainedAt: new Date().toISOString() },
       sourceId: value.sourceId,
       sourceVersion: value.sourceVersion,
-      snapshot: value.snapshot,
+      snapshot: await redactPublicSnapshot(app, settings, value.snapshot),
     });
     new Notice(`已提交一线团队审核：${publication.title}`, 8000);
   }).open();
@@ -239,7 +269,7 @@ export async function prepareStudentPublicReport(app: App, settings: AssessmentS
         visibility: "unlisted",
         consent: false,
         type: "student",
-        sourceId: `student:${student}`,
+        sourceId: "student-profile",
         sourceVersion: String(Date.now()),
         snapshot: {
           organization: settings.orgName,
@@ -263,7 +293,7 @@ export async function prepareStudentPublicReport(app: App, settings: AssessmentS
           consent: { scope: "同学公开档案", method: "团队/导师确认", obtainedBy: settings.orgMemberName, obtainedAt: new Date().toISOString() },
           sourceId: value.sourceId,
           sourceVersion: value.sourceVersion,
-          snapshot: value.snapshot,
+          snapshot: await redactPublicSnapshot(app, settings, value.snapshot),
         });
         new Notice(`已提交一线团队审核：${publication.title}`, 8000);
       }).open();
@@ -292,7 +322,16 @@ export class PublicReviewModal extends Modal {
     for (const row of submitted) {
       const box = contentEl.createDiv({ cls: "la-publication-review-row" });
       box.createEl("b", { text: row.title });
-      box.createEl("small", { text: ` ${row.type === "project" ? "项目报告" : "行动报告"} · ${row.visibility}` });
+      box.createEl("small", { text: ` ${row.type === "project" ? "项目报告" : row.type === "student" ? "同学档案" : "行动报告"} · ${row.visibility}` });
+      if (row.snapshot?.summary) box.createEl("p", { text: row.snapshot.summary });
+      if (row.snapshot?.sections?.length) {
+        const details = box.createEl("details");
+        details.createEl("summary", { text: "查看公开正文" });
+        for (const section of row.snapshot.sections) {
+          details.createEl("h4", { text: section.title ?? "" });
+          details.createEl("p", { text: section.body ?? "" });
+        }
+      }
       box.createEl("button", { text: "审核通过" }).onclick = async () => {
         try {
           await orgReviewPublication(row.id);
@@ -312,6 +351,10 @@ export class PublicReviewModal extends Modal {
 }
 
 export async function openPublicReview(app: App): Promise<void> {
-  const rows = await orgMyPublications();
-  new PublicReviewModal(app, rows, () => void openPublicReview(app)).open();
+  try {
+    const rows = await orgMyPublications();
+    new PublicReviewModal(app, rows, () => void openPublicReview(app)).open();
+  } catch (error) {
+    new Notice(error instanceof Error ? error.message : String(error), 9000);
+  }
 }
