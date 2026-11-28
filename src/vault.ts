@@ -247,7 +247,7 @@ export async function ensureDataStructure(app: App, settings: AssessmentSettings
   ]) {
     await ensureFolder(app, `${root}/${sub}`);
   }
-  for (const frameworkSub of ["_租户", "_团队", "_个人"]) {
+  for (const frameworkSub of ["组织框架", "团队框架", "导师框架"]) {
     await ensureFolder(app, `${root}/${FOLDERS.framework}/${frameworkSub}`);
   }
   const frameworkPath = normalizePath(resolveFrameworkPath(settings));

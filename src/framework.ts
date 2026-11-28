@@ -41,14 +41,11 @@ export function frameworkRoot(settings: AssessmentSettings): string {
 
 export function frameworkSourceForPath(path: string): TargetSource {
   const normalized = path.replace(/\\/g, "/");
-  if (normalized.includes(`/${TEAM_FRAMEWORK_FOLDER}/`)) return "team";
-  if (normalized.includes(`/${PERSONAL_FRAMEWORK_FOLDER}/`)) return "personal";
-  if (
-    normalized.includes(`/${TENANT_FRAMEWORK_FOLDER}/`) ||
-    normalized.includes(`/${ORGANIZATION_FRAMEWORK_FOLDER}/`) ||
-    normalized.includes("/_组织/")
-  ) return "tenant";
-  return "team";
+  if (normalized.includes("/组织框架/")) return "tenant";
+  if (normalized.includes("/团队框架/") || normalized.includes("/_团队/")) return "team";
+  if (normalized.includes("/导师框架/") || normalized.includes("/_个人/")) return "personal";
+  if (normalized.includes("/_租户/") || normalized.includes("/_组织/")) return "tenant";
+  return "personal";
 }
 
 export function frameworkSourceLabel(source: TargetSource | undefined): string {
@@ -185,8 +182,8 @@ export async function syncOrganizationFrameworks(
 ): Promise<FrameworkDefinition[]> {
   if (!orgActive()) return [];
   const remote = await orgFrameworks();
-  const cacheRoot = `${frameworkRoot(settings)}/${TENANT_FRAMEWORK_FOLDER}/cache`;
-  await ensureFolder(app, cacheRoot);
+  const visibleRoot = `${frameworkRoot(settings)}/组织框架`;
+  await ensureFolder(app, visibleRoot);
   const result: FrameworkDefinition[] = [];
   for (const item of remote) {
     const parsed = parseFrameworkText(`org://${item.frameworkId}`, item.markdown);
@@ -199,24 +196,10 @@ export async function syncOrganizationFrameworks(
       status: "active",
       source: "tenant" as const,
     };
-    try {
-      await app.vault.adapter.write(
-        normalizePath(`${cacheRoot}/${sanitizeName(framework.id)}.md`),
-        item.markdown,
-      );
-    } catch {
-      /* 隐藏缓存写入失败不影响本次使用 */
-    }
-    try {
-      const visibleRoot = `${frameworkRoot(settings)}/${ORGANIZATION_FRAMEWORK_FOLDER}`;
-      await ensureFolder(app, visibleRoot);
-      await app.vault.adapter.write(
-        normalizePath(`${visibleRoot}/${sanitizeName(item.name || framework.name)}.md`),
-        item.markdown,
-      );
-    } catch {
-      /* 可见副本写入失败不阻塞；远程框架仍可用于本次会话 */
-    }
+    await app.vault.adapter.write(
+      normalizePath(`${visibleRoot}/${sanitizeName(item.name || framework.name)}.md`),
+      item.markdown,
+    );
     result.push(framework);
   }
   return result;
@@ -228,8 +211,8 @@ export async function syncTeamFrameworks(
 ): Promise<FrameworkDefinition[]> {
   if (!orgActive()) return [];
   const remote = await orgTeamFrameworks();
-  const cacheRoot = `${frameworkRoot(settings)}/${TEAM_FRAMEWORK_FOLDER}/cache`;
-  await ensureFolder(app, cacheRoot);
+  const visibleRoot = `${frameworkRoot(settings)}/团队框架`;
+  await ensureFolder(app, visibleRoot);
   const result: FrameworkDefinition[] = [];
   for (const item of remote) {
     const parsed = parseFrameworkText(`org-team://${item.teamId}/${item.frameworkId}`, item.markdown);
@@ -242,14 +225,10 @@ export async function syncTeamFrameworks(
       status: "active",
       source: "team" as const,
     };
-    try {
-      await app.vault.adapter.write(
-        normalizePath(`${cacheRoot}/${sanitizeName(framework.id)}.md`),
-        item.markdown,
-      );
-    } catch {
-      /* 缓存写入失败不影响本次使用 */
-    }
+    await app.vault.adapter.write(
+      normalizePath(`${visibleRoot}/${sanitizeName(item.name || framework.name)}.md`),
+      item.markdown,
+    );
     result.push(framework);
   }
   return result;

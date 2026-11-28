@@ -511,3 +511,13 @@
 .la-student-card { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 10px 12px; }
 .la-student-card h3 { margin: 0 0 6px; font-size: 1em; }
 .la-student-card p { margin: 4px 0; white-space: pre-wrap; }
+
+/* Legacy framework source folders should never appear in the mentor tree. */
+.nav-folder-title[data-path*="_租户"],
+.nav-folder-title[data-path*="_团队"],
+.nav-folder-title[data-path*="_个人"],
+.nav-folder-title[data-path*="_组织"],
+.tree-item-self[data-path*="_租户"],
+.tree-item-self[data-path*="_团队"],
+.tree-item-self[data-path*="_个人"],
+.tree-item-self[data-path*="_组织"] { display: none !important; }
