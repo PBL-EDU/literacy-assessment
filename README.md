@@ -2,29 +2,36 @@
 
 A local-first Obsidian plugin for evidence-based literacy assessment in project-based learning.
 
-Literacy Teacher Workbench helps educators collect classroom materials, recordings, photos, and observation notes in a **project → action** structure. It uses the AI provider configured by the teacher to transcribe audio, OCR documents, describe images, extract evidence, and draft evidence-linked reports. Materials and reports stay in the local vault.
+Current release: **1.0.1**.
+
+Literacy Teacher Workbench organizes learning as **organization → team → mentor → group → student**, collects classroom materials and observations, and turns them into evidence-linked internal reports. Approved reports can be published as curated public stories.
 
 ## What it does
 
 - Organize work as **projects → actions** (a class, workshop, or activity).
-- Collect notes, audio, video, images, PDFs, Word documents, and student work in one local vault.
-- Run AI organization: transcription, OCR, image descriptions, and evidence extraction with source references.
+- Collect notes, audio, video, images, PDFs, Word documents, and student work in the local vault.
+- Run AI organization: short-audio transcription, OCR, image descriptions, evidence extraction, and report drafts.
+- Build structured targets and expected levels from one or more frameworks.
 - Generate:
   - action growth reports;
   - per-student stage reports;
   - per-student project reports;
   - project overview reports;
   - term / school-year reports.
-- Keep internal and redacted external report versions. The external version replaces student names with aliases and blurs photos.
+- Review reports locally before PDF export or public publishing.
+- Publish approved project, action, and student stories to a public site with a two-level review.
 
-## v0.5.0 highlights
+## v1.0.1 highlights
 
-- **Multi-framework support.** Each Markdown framework file is a behavior scale. Projects bind a primary framework and optional supplementary frameworks; actions inherit the project binding.
-- **Custom levels.** Levels come from the framework's Markdown table (for example L1–L5, A–D, or Chinese level names), not from hard-coded L1–L7.
-- **Student literacy profile.** Each student has `03_学员/<student>/素养档案.md` with current levels, challenges, and history. The portfolio can embed the current profile section.
-- **Review workflow.** The **Generate report** button becomes **Review report** after generation. A local mentor reviews only level changes and the overall assessment, not every evidence item.
-- **Approval gates.** PDF export, redacted external reports, and server push (future) stay unavailable until the report is approved. Teaching feedback is written to a separate file next to the report.
-- **Signed organization bundles.** Organization frameworks can be distributed as local signed JSON bundles with hash and Ed25519 verification. Automatic download waits until the server returns.
+- **Public reports.** Project reports, action reports, and student profiles can be submitted as public snapshots.
+- **Two-level publishing.** The first-line team lead reviews; the organization admin publishes and can withdraw.
+- **Public catalog and share links.** Public reports enter the searchable catalog by default. A report can instead use an unlisted share link with `noindex`.
+- **Aliases and consent.** Student stories use aliases by default; publishing requires a guardian-public-consent confirmation.
+- **No AI stylization in v1.0.** Identifiable faces are not used by default; raw recordings, photos, evidence bundles, and internal report bodies are not published.
+- **Organization and team framework sync.** Published organization and team frameworks are downloaded automatically after joining or reconnecting.
+- **One DeepSeek key.** Text, vision, OCR, and short-audio transcription reuse the same configured key; GetNote remains the long-recording source.
+- **Framework diagnostics and import.** Check how many goals a framework actually contains, whether it has a hierarchy path, and import a Markdown framework.
+- **Structured public snapshots.** Public pages are snapshots, not live copies of the internal report. Editing the internal report does not silently change a published story.
 
 ## Install
 
@@ -44,6 +51,8 @@ Place them in:
 
 Restart Obsidian and enable **Literacy Teacher Workbench** in **Settings → Community plugins**.
 
+Requires Obsidian **1.13.0+**. The plugin is desktop-only.
+
 BRAT users can add:
 
 ```text
@@ -53,45 +62,73 @@ PBL-EDU/literacy-assessment
 ## Quick start
 
 1. Open the plugin from the ribbon or the command **Open literacy assessment panel**.
-2. Create a project, group, or student (optional).
+2. Create a project, group, or student, or join an organization.
 3. Create an action and put materials in its `素材/` folder; write mentor observations in `观察/`.
 4. Run **Scan** and then **AI organize**.
-5. Click **Generate report**. When generation finishes, the same button becomes **Review report**.
+5. Click **Generate report**; after generation the button becomes **Review report**.
 6. Review level changes and the overall assessment, then approve.
-7. After approval, export PDF or open the redacted external report.
+7. After approval, export PDF, open the redacted external version, or create a public report.
 
-## Data and privacy
+### Public report flow
 
-- No telemetry and no automatic plugin updates.
-- The plugin reads the vault file list to discover framework files, materials, notes and reports. It does not upload the vault or enumerate anything remote.
-- AI uploads happen only after the teacher confirms a request: the selected audio, image, document, or prompt is sent to the configured provider.
-- In personal mode, the plugin contacts the DeepSeek/GetNote endpoints configured by the teacher.
-- In organization mode, the plugin additionally contacts the organization server chosen by the teacher; this server handles invite/device auth, standard framework downloads, AI gateway calls, and usage metadata.
-- Organization mode does not upload student reports, evidence, portfolios, or material bodies. The server stores account/membership data, framework Markdown, encrypted organization API key material, and usage counters.
-- API keys and materials stay in the local vault except for the explicitly confirmed AI request.
-- Teachers are responsible for guardian/institution consent and for complying with applicable privacy and child-protection laws.
+1. Open an approved project/action report and run **把当前报告生成公开版**, or run **生成同学公开档案**.
+2. Fill in the public title and summary, choose **public catalog** or **unlisted link**, and confirm guardian consent.
+3. The first-line team lead runs **审核一线团队公开报告**.
+4. The organization admin publishes or withdraws at:
 
-## Documentation
+```text
+https://action.dreamook.com/admin/publications
+```
 
-- [Chinese user guide](docs/使用指南.md)
-- [v0.6.4 operation manual (PDF)](docs/素养教师工作台-操作手册-v0.6.4.pdf)
-- [Architecture notes](docs/架构说明.md)
-- [Release notes v0.6.4](docs/release-notes-v0.6.4.md)
+5. Published stories appear at:
 
+```text
+https://action.dreamook.com/
+https://action.dreamook.com/stories
+```
 
-## Organization server source
+## Organization mode
 
-The organization backend (`Fastify` + PostgreSQL) is deployment infrastructure and is kept on the separate Git branch:
+Organization mode connects the vault to a self-hosted server:
+
+- invite/device authentication;
+- organization and team framework downloads;
+- team lead / mentor identity;
+- optional structured student summaries;
+- AI gateway and usage metadata.
+
+The server source is kept on the separate Git branch `server`:
 
 ```text
 server
 ```
 
-It is intentionally not part of the Obsidian plugin release/source review. Plugin releases contain only the plugin runtime.
+The first deployment is a **single-tenant private deployment** for an organization. Multi-tenant SaaS is a later deployment mode, not required for the plugin.
+
+## Data and privacy
+
+- No telemetry and no automatic plugin updates.
+- The plugin reads the vault file list to discover frameworks, materials, notes, and reports. It does not upload the vault wholesale.
+- AI uploads happen only after the teacher confirms a request.
+- In personal mode, the plugin contacts the configured DeepSeek/GetNote endpoints.
+- In organization mode, the plugin additionally contacts the organization server for authentication, framework downloads, optional structured student summaries, and AI gateway calls.
+- Public reports are curated snapshots. Raw recordings, photos, evidence bundles, and full internal report bodies are not published.
+- Student public stories default to aliases and unlisted links; identifiable faces are not used by default.
+- v1.0 does not use AI photo stylization as an anonymization method.
+- Public catalog stories are indexable; unlisted share links are `noindex`.
+- Teachers and organizations are responsible for guardian/institution consent and applicable privacy and child-protection laws.
+
+## Documentation
+
+- [Chinese user guide](docs/使用指南.md)
+- [Release notes v1.0.1](docs/release-notes-v1.0.1.md)
+- [Architecture notes](docs/架构说明.md)
+
+Older operation manuals are kept for historical reference only; the current feature set is described by the 1.0.1 release notes and this README.
 
 ## Development
 
-Requirements: Node.js 20+, pnpm/npm, Obsidian 1.6.0+.
+Requirements: Node.js 20+, npm, Obsidian 1.13.0+.
 
 ```bash
 npm install
@@ -107,6 +144,33 @@ Released under the **GNU Affero General Public License v3.0 (AGPL-3.0-only)**. Y
 
 ## 中文简介
 
-**素养教师工作台**是一个本地优先的 Obsidian 插件，面向项目式学习中的素养评估。老师按「项目 → 行动」收集课堂素材，插件调用老师自己配置的 AI 服务完成转写、OCR、图像说明、证据抽取和报告草稿；素材和报告都保存在本地库。
+**素养教师工作台**是一个本地优先的 Obsidian 插件，面向项目式学习中的素养评估。
 
-v0.6.4 支持目标期望 level、个性化目标和标准计划导入；v0.5 支持组织模式、多素养框架、行为量表、学生独立素养档案、`生成报告 → 审核报告`、本地导师审核、教学反馈独立文件，以及批准后才开放 PDF/对外版。中文详细用法见[使用指南](docs/使用指南.md)和[v0.5.0 操作手册](docs/素养教师工作台-操作手册-v0.6.4.pdf)。
+当前版本：**1.0.1**。
+
+它按「组织 → 一线团队 → 导师 → 小组 → 同学」组织工作，按「项目 → 行动」收集课堂素材，调用导师配置的 AI 服务完成短音频转写、OCR、图像说明、证据抽取和报告草稿；素材、证据和报告保存在本地库。
+
+1.0 新增公众报告：
+
+- 项目报告、行动报告和同学档案可以生成公开快照；
+- 一线团队负责人审核，组织管理员发布或撤回；
+- 公开目录允许搜索，分享链接使用 `noindex`；
+- 同学默认化名，不使用可识别人脸；
+- 不上传原始录音、原始照片、完整证据包和内部报告全文；
+- v1.0 不做 AI 风格化、支付和评论。
+
+公开页：
+
+```text
+https://action.dreamook.com/
+```
+
+后台：
+
+```text
+https://action.dreamook.com/admin
+```
+
+组织服务端代码在独立分支 `server`，不进入 Obsidian 插件发布包。首期采用单组织私有化部署，多租户 SaaS 后置。
+
+详细用法见[使用指南](docs/使用指南.md)和[1.0.1 Release notes](docs/release-notes-v1.0.1.md)。
