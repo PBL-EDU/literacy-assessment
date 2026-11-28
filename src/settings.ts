@@ -148,6 +148,7 @@ export class LiteracySettingTab extends PluginSettingTab {
             button.setDisabled(true);
             try {
               await this.plugin.syncOrganizationFrameworks();
+              this.update();
             } catch (error) {
               new Notice(error instanceof Error ? error.message : String(error), 9000);
             } finally {
@@ -484,7 +485,7 @@ export class LiteracySettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("关于").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
-      text: "素养评估 v1.0.1 · 本地优先。素材与报告归导师保管；公开分享前请单独取得监护人同意并做脱敏。",
+      text: "素养评估 v1.0.2 · 本地优先。素材与报告归导师保管；公开分享前请单独取得监护人同意并做脱敏。",
     });
     containerEl.createEl("p", {
       cls: "setting-item-description",

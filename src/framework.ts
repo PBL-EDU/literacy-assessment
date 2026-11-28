@@ -24,6 +24,8 @@ export const FRAMEWORK_FOLDER = "00_框架";
 export const TENANT_FRAMEWORK_FOLDER = "_租户";
 export const TEAM_FRAMEWORK_FOLDER = "_团队";
 export const PERSONAL_FRAMEWORK_FOLDER = "_个人";
+/** Visible, read-only copy of published organization frameworks. */
+export const ORGANIZATION_FRAMEWORK_FOLDER = "组织框架";
 
 export interface FrameworkContext {
   text: string;
@@ -41,7 +43,11 @@ export function frameworkSourceForPath(path: string): TargetSource {
   const normalized = path.replace(/\\/g, "/");
   if (normalized.includes(`/${TEAM_FRAMEWORK_FOLDER}/`)) return "team";
   if (normalized.includes(`/${PERSONAL_FRAMEWORK_FOLDER}/`)) return "personal";
-  if (normalized.includes(`/${TENANT_FRAMEWORK_FOLDER}/`) || normalized.includes("/_组织/")) return "tenant";
+  if (
+    normalized.includes(`/${TENANT_FRAMEWORK_FOLDER}/`) ||
+    normalized.includes(`/${ORGANIZATION_FRAMEWORK_FOLDER}/`) ||
+    normalized.includes("/_组织/")
+  ) return "tenant";
   return "team";
 }
 
@@ -199,7 +205,17 @@ export async function syncOrganizationFrameworks(
         item.markdown,
       );
     } catch {
-      /* 缓存写入失败不影响本次使用 */
+      /* 隐藏缓存写入失败不影响本次使用 */
+    }
+    try {
+      const visibleRoot = `${frameworkRoot(settings)}/${ORGANIZATION_FRAMEWORK_FOLDER}`;
+      await ensureFolder(app, visibleRoot);
+      await app.vault.adapter.write(
+        normalizePath(`${visibleRoot}/${sanitizeName(item.name || framework.name)}.md`),
+        item.markdown,
+      );
+    } catch {
+      /* 可见副本写入失败不阻塞；远程框架仍可用于本次会话 */
     }
     result.push(framework);
   }
