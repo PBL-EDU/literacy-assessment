@@ -1,8 +1,10 @@
-import { App, Modal, Notice, Setting } from "obsidian";
+import { App, FuzzySuggestModal, Modal, Notice, Setting } from "obsidian";
 import type { AssessmentSettings } from "./types";
 import { splitFrontmatter } from "./core";
-import { readText } from "./vault";
+import { listActivities, readText } from "./vault";
 import { isApproved, readReview } from "./review";
+import { readProfile } from "./profile";
+import { listStudents } from "./stage";
 import { orgCreatePublication, orgMyPublications, orgReviewPublication } from "./org";
 
 interface PublicDraft {
@@ -10,7 +12,7 @@ interface PublicDraft {
   summary: string;
   visibility: "public" | "unlisted";
   consent: boolean;
-  type: "project" | "action";
+  type: "project" | "action" | "student";
   sourceId: string;
   sourceVersion: string;
   snapshot: Record<string, unknown>;
@@ -184,6 +186,88 @@ export async function preparePublicReport(app: App, settings: AssessmentSettings
       snapshot: value.snapshot,
     });
     new Notice(`已提交一线团队审核：${publication.title}`, 8000);
+  }).open();
+}
+
+class StudentSuggestModal extends FuzzySuggestModal<string> {
+  constructor(
+    app: App,
+    private readonly students: string[],
+    private readonly onChoose: (student: string) => void,
+  ) {
+    super(app);
+    this.setPlaceholder("选择要生成公开档案的同学");
+  }
+
+  getItems(): string[] {
+    return this.students;
+  }
+
+  getItemText(item: string): string {
+    return item;
+  }
+
+  onChooseItem(item: string): void {
+    this.onChoose(item);
+  }
+}
+
+export async function prepareStudentPublicReport(app: App, settings: AssessmentSettings): Promise<void> {
+  if (!settings.orgName) {
+    new Notice("请先加入组织并选择一线团队。", 8000);
+    return;
+  }
+  const students = await listStudents(app, settings);
+  if (!students.length) {
+    new Notice("还没有同学档案。", 8000);
+    return;
+  }
+  new StudentSuggestModal(app, students, (student) => {
+    void (async () => {
+      const [profile, activities] = await Promise.all([
+        readProfile(app, settings, student),
+        listActivities(app, settings),
+      ]);
+      const levels = profile.levels.map((level) => `${level.goal} ${level.level}`).slice(0, 20);
+      const related = activities.filter((activity) => activity.meta.participants.includes(student));
+      const actions = related.map((activity) => `${activity.meta.date} ${activity.meta.title}`).slice(0, 20);
+      const latest = profile.challenges[profile.challenges.length - 1];
+      const summary = latest?.challenge || (levels.length ? levels.slice(0, 5).join("；") : "一位同学正在发生的成长故事。");
+      const draft: PublicDraft = {
+        title: "一位同学的成长故事",
+        summary,
+        visibility: "unlisted",
+        consent: false,
+        type: "student",
+        sourceId: `student:${student}`,
+        sourceVersion: String(Date.now()),
+        snapshot: {
+          organization: settings.orgName,
+          projectName: "白日梦行动",
+          teamName: settings.orgTeamName,
+          summary,
+          sections: [
+            { title: "我的成长轨迹", body: levels.join("\n") || "正在积累中。" },
+            { title: "我参与的行动", body: actions.join("\n") || "正在积累中。" },
+            { title: "我的发现", body: latest ? `${latest.challenge}\n${latest.fromLevel} → ${latest.toLevel}` : "继续观察。" },
+          ],
+        },
+      };
+      new PublicReportModal(app, draft, async (value) => {
+        const publication = await orgCreatePublication({
+          type: value.type,
+          title: value.title,
+          summary: value.summary,
+          visibility: value.visibility,
+          consentStatus: "confirmed",
+          consent: { scope: "同学公开档案", method: "团队/导师确认", obtainedBy: settings.orgMemberName, obtainedAt: new Date().toISOString() },
+          sourceId: value.sourceId,
+          sourceVersion: value.sourceVersion,
+          snapshot: value.snapshot,
+        });
+        new Notice(`已提交一线团队审核：${publication.title}`, 8000);
+      }).open();
+    })();
   }).open();
 }
 

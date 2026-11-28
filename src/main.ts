@@ -60,7 +60,7 @@ import { installBundleFromVault } from "./frameworkBundle";
 import { configureOrgClient, initOrgSession, joinOrganization, leaveOrganization, orgPublishTeamFramework, orgStatus, refreshOrgSession } from "./org";
 import { writeMentorProfile } from "./mentorProfile";
 import { openStudentDirectory, syncStudentSummariesToOrg } from "./studentDirectory";
-import { openPublicReview, preparePublicReport } from "./publicReport";
+import { openPublicReview, preparePublicReport, prepareStudentPublicReport } from "./publicReport";
 import { approveReport, isApproved, readReview, requestChanges } from "./review";
 import { PendingReviewsModal, ReviewModal, type PendingReviewItem } from "./reviewModal";
 import { writeExternalReport } from "./external";
@@ -639,6 +639,14 @@ export default class LiteracyAssessmentPlugin extends Plugin {
   async publishPublicReport(): Promise<void> {
     try {
       await preparePublicReport(this.app, this.settings);
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error), 9000);
+    }
+  }
+
+  async publishStudentReport(): Promise<void> {
+    try {
+      await prepareStudentPublicReport(this.app, this.settings);
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error), 9000);
     }
