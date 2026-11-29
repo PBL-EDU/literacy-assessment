@@ -56,7 +56,7 @@ Requires Obsidian **1.13.0+**. The plugin is desktop-only.
 BRAT users can add:
 
 ```text
-PBL-EDU/literacy-assessment
+PBL-EDU/literacy-assessment-plugin
 ```
 
 ## Quick start
