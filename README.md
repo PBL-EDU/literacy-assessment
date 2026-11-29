@@ -127,7 +127,7 @@ The product is deployed as a **single-tenant private deployment** for one organi
 - [Private deployment](docs/私有化部署手册.md)
 - [Operations and troubleshooting](docs/运维与故障处理.md)
 - [Release process](docs/发布流程.md)
-- [Obsidian community submission checklist](docs/社区提交清单.md)
+- [Obsidian community release record](docs/社区提交清单.md)
 - [Repository split and private deployment migration](docs/仓库拆分与私有化迁移.md)
 
 Older operation manuals are kept for historical reference only; the current feature set is described by the 1.0.9 release notes and this README.
