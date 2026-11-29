@@ -152,6 +152,69 @@ export async function joinOrganization(
   await saveSettings?.();
 }
 
+export async function requestPhoneLoginCode(
+  settings: AssessmentSettings,
+  input: { serverUrl?: string; phone: string; joinCode?: string; displayName?: string },
+): Promise<void> {
+  currentSettings = settings;
+  if (input.serverUrl) settings.orgServerUrl = input.serverUrl.trim().replace(/\/+$/, "");
+  const response = await requestUrl({
+    url: `${baseUrl(settings)}/api/auth/request-phone-code`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      phone: input.phone.trim(),
+      joinCode: input.joinCode?.trim() ?? "",
+      displayName: input.displayName?.trim() ?? "",
+    }),
+    throw: false,
+  });
+  if (response.status >= 400) {
+    throw new OrgHttpError(response.status, errorText(Buffer.from(response.text ?? ""), response.status));
+  }
+}
+
+export interface PhoneLoginResult {
+  status: "active" | "pending";
+  message?: string;
+}
+
+export async function loginWithPhone(
+  settings: AssessmentSettings,
+  input: { serverUrl?: string; phone: string; code: string; deviceName?: string },
+): Promise<PhoneLoginResult> {
+  currentSettings = settings;
+  if (input.serverUrl) settings.orgServerUrl = input.serverUrl.trim().replace(/\/+$/, "");
+  const response = await requestUrl({
+    url: `${baseUrl(settings)}/api/auth/verify-phone-code`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      phone: input.phone.trim(),
+      code: input.code.trim(),
+      deviceName: input.deviceName?.trim() || "Obsidian",
+    }),
+    throw: false,
+  });
+  const payload = response.text ? JSON.parse(response.text) as {
+    status?: string;
+    message?: string;
+    bundle?: AuthBundle;
+  } : {};
+  if (response.status >= 400) {
+    throw new OrgHttpError(response.status, errorText(Buffer.from(response.text ?? ""), response.status));
+  }
+  if (payload.status === "pending") {
+    return { status: "pending", message: payload.message ?? "等待管理员审核" };
+  }
+  if (payload.status !== "active" || !payload.bundle) {
+    throw new Error("登录响应缺少会话信息");
+  }
+  setActive(payload.bundle, settings);
+  await saveSettings?.();
+  return { status: "active" };
+}
+
 export async function refreshOrgSession(): Promise<void> {
   if (!currentSettings?.orgRefreshToken) throw new Error("尚未加入组织");
   try {

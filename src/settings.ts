@@ -170,13 +170,15 @@ export class LiteracySettingTab extends PluginSettingTab {
       }
 
       let serverUrl = settings.orgServerUrl;
-      let inviteCode = "";
+      let phone = "";
+      let joinCode = "";
       let displayName = settings.orgMemberName;
+      let verificationCode = "";
       let deviceName = "Obsidian";
 
       new Setting(containerEl)
         .setName("组织服务器")
-        .setDesc("默认 https://action.dreamook.com；加入组织后 AI 调用走组织网关")
+        .setDesc("默认 https://action.dreamook.com；登录后 AI 调用走组织网关")
         .addText((text) =>
           text.setValue(settings.orgServerUrl).onChange(async (value) => {
             serverUrl = value.trim();
@@ -187,27 +189,56 @@ export class LiteracySettingTab extends PluginSettingTab {
 
       if (!settings.orgRefreshToken) {
         new Setting(containerEl)
-          .setName("邀请码")
-          .setDesc("管理员在组织后台生成的一次性邀请码")
-          .addText((text) => text.setPlaceholder("例如 AB12CD34").onChange((value) => { inviteCode = value.trim(); }));
+          .setName("手机号登录")
+          .setDesc("导师用手机号验证码登录；首次注册需填写组织入组码和姓名，管理员审核后生效。")
+          .addText((text) => text.setPlaceholder("11 位手机号").onChange((value) => { phone = value.trim(); }));
         new Setting(containerEl)
-          .setName("导师姓名")
-          .setDesc("邀请码未绑定姓名时使用；已绑定时以服务端导师记录为准")
+          .setName("组织入组码")
+          .setDesc("仅首次注册需要；已有手机号登录可留空。")
+          .addText((text) => text.setPlaceholder("由管理员提供").onChange((value) => { joinCode = value.trim(); }));
+        new Setting(containerEl)
+          .setName("姓名")
+          .setDesc("首次注册时填写；已有账号以服务端记录为准。")
           .addText((text) => text.setValue(displayName).onChange((value) => { displayName = value.trim(); }));
+        new Setting(containerEl)
+          .setName("验证码")
+          .setDesc("6 位短信验证码")
+          .addText((text) => text.setPlaceholder("000000").onChange((value) => { verificationCode = value.trim(); }))
+          .addButton((button) =>
+            button.setButtonText("获取验证码").onClick(async () => {
+              if (!phone) {
+                new Notice("请先填写手机号。");
+                return;
+              }
+              button.setDisabled(true);
+              try {
+                await this.plugin.requestPhoneCode({ serverUrl, phone, joinCode, displayName });
+                new Notice("验证码已发送，请查看短信。");
+              } catch (error) {
+                new Notice(error instanceof Error ? error.message : String(error), 9000);
+              } finally {
+                button.setDisabled(false);
+              }
+            }),
+          );
         new Setting(containerEl)
           .setName("设备名")
           .addText((text) => text.setValue(deviceName).onChange((value) => { deviceName = value.trim() || "Obsidian"; }));
         new Setting(containerEl).addButton((button) =>
-          button.setButtonText("加入组织").setCta().onClick(async () => {
-            if (!inviteCode || !displayName) {
-              new Notice("请填写邀请码和导师姓名。");
+          button.setButtonText("登录 / 注册").setCta().onClick(async () => {
+            if (!phone || !verificationCode) {
+              new Notice("请填写手机号和验证码。");
               return;
             }
             button.setDisabled(true);
             try {
-              await this.plugin.joinOrganization({ serverUrl, code: inviteCode, displayName, deviceName });
-              new Notice("已加入组织，AI 调用将由组织统一结算。");
-              this.update();
+              const result = await this.plugin.loginWithPhone({ serverUrl, phone, code: verificationCode, deviceName });
+              if (result.status === "pending") {
+                new Notice(result.message ?? "注册已提交，等待管理员审核。", 9000);
+              } else {
+                new Notice("已登录组织，AI 调用由组织统一结算。");
+                this.update();
+              }
             } catch (error) {
               new Notice(error instanceof Error ? error.message : String(error), 9000);
             } finally {
@@ -215,22 +246,6 @@ export class LiteracySettingTab extends PluginSettingTab {
             }
           }),
         );
-      } else {
-        new Setting(containerEl)
-          .setName("组织连接")
-          .setDesc("可重新验证设备令牌；退出后回到个人 API")
-          .addButton((button) => button.setButtonText("重新连接").onClick(async () => {
-            try {
-              await this.plugin.reconnectOrganization();
-              this.update();
-            } catch (error) {
-              new Notice(error instanceof Error ? error.message : String(error), 9000);
-            }
-          }))
-          .addButton((button) => button.setButtonText("退出组织").onClick(async () => {
-            await this.plugin.leaveOrganization();
-            this.update();
-          }));
       }
     }
 
