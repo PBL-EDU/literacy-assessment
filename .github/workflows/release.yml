@@ -63,11 +63,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            echo "Release ${GITHUB_REF_NAME} already exists; keeping assets."
-            exit 0
+            echo "Release ${GITHUB_REF_NAME} exists; uploading assets with --clobber."
+            gh release upload "${GITHUB_REF_NAME}" release/main.js release/manifest.json release/styles.css --clobber
+            gh release edit "${GITHUB_REF_NAME}" --notes-file "$NOTES"
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              release/main.js release/manifest.json release/styles.css \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file "$NOTES" \
+              --latest
           fi
-          gh release create "${GITHUB_REF_NAME}" \
-            release/main.js release/manifest.json release/styles.css \
-            --title "${GITHUB_REF_NAME}" \
-            --notes-file "$NOTES" \
-            --latest
