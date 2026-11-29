@@ -4,7 +4,6 @@
 import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
 import type LiteracyAssessmentPlugin from "./main";
 import { DEFAULT_SETTINGS } from "./types";
-import { resolveFrameworkPath } from "./core";
 import { listFrameworks } from "./framework";
 
 export class LiteracySettingTab extends PluginSettingTab {
@@ -44,7 +43,7 @@ export class LiteracySettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("数据根目录")
-      .setDesc("相对库根目录。默认 白日梦行动，下面会建 00_框架 / 01_行动 / 02_学员 / 03_模板。")
+      .setDesc("相对库根目录。默认 白日梦行动，下面会建 00_框架 / 01_项目 / 02_小组 / 03_学员 / 04_模板 / 05_导入 / 06_报告。")
       .addText((text) =>
         text.setValue(settings.dataRoot).onChange(async (value) => {
           const next = value.trim() || DEFAULT_SETTINGS.dataRoot;
@@ -57,18 +56,8 @@ export class LiteracySettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("素养框架文件")
-      .setDesc(`当前解析为：${resolveFrameworkPath(settings)}。把《职业探索素养路标》的完整内容放进去，报告会读它。`)
-      .addText((text) =>
-        text.setValue(settings.frameworkPath).onChange(async (value) => {
-          settings.frameworkPath = value.trim();
-          await this.plugin.saveSettings();
-        }),
-      );
-
-    new Setting(containerEl)
       .setName("目录与模板")
-      .setDesc("首次使用时点一下，创建空目录和简版框架。")
+      .setDesc("首次使用时点一下，创建组织/团队/导师框架目录、项目、小组、同学、模板和报告目录。")
       .addButton((button) =>
         button.setButtonText("创建目录结构").onClick(async () => {
           await this.plugin.createDataStructure();
@@ -76,7 +65,7 @@ export class LiteracySettingTab extends PluginSettingTab {
         }),
       )
       .addButton((button) =>
-        button.setButtonText("打开框架文件").onClick(() => void this.plugin.openFramework()),
+        button.setButtonText("查看框架诊断").onClick(() => this.plugin.openFrameworkDiagnostics()),
       );
 
     /* ---------------- 框架库 ---------------- */
@@ -481,16 +470,13 @@ export class LiteracySettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("关于").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
-      text: "素养评估 v1.0.7 · 本地优先。素材与报告归导师保管；公开分享前请单独取得监护人同意并做脱敏。",
+      text: "素养评估 v1.0.8 · 本地优先。素材与报告归导师保管；公开分享前请单独取得监护人同意并做脱敏。",
     });
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "授权：个人导师免费使用；机构（2 位及以上导师、机构系统、收费服务、白标/OEM）需书面授权。完整条款见插件目录 LICENSE。",
     });
-    containerEl.createEl("p", {
-      cls: "setting-item-description",
-      text: `当前默认框架文件（兼容）：${resolveFrameworkPath(settings)}`,
-    });
+
   }
 
   private async renderFrameworkList(container: HTMLElement): Promise<void> {
@@ -520,4 +506,3 @@ export class LiteracySettingTab extends PluginSettingTab {
     refresh.onclick = () => void this.renderFrameworkList(container);
   }
 }
-

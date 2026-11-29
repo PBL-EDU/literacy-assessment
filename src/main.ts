@@ -64,7 +64,7 @@ import { openPublicReview, preparePublicReport, prepareStudentPublicReport } fro
 import { approveReport, isApproved, readReview, requestChanges } from "./review";
 import { PendingReviewsModal, ReviewModal, type PendingReviewItem } from "./reviewModal";
 import { writeExternalReport } from "./external";
-import { groupActionsBySeries, LEGACY_SERIES_FOLDER, resolveFrameworkPath, todayISO, unique } from "./core";
+import { groupActionsBySeries, LEGACY_SERIES_FOLDER, todayISO, unique } from "./core";
 import { importGetnoteRecordings } from "./ingest";
 import { testGetnoteConnection as testGetnote } from "./getnote";
 
@@ -1037,16 +1037,6 @@ export default class LiteracyAssessmentPlugin extends Plugin {
     } catch (error) {
       new Notice(`规范化文件名失败：${error instanceof Error ? error.message : String(error)}`, 8000);
     }
-  }
-
-  async openFramework(): Promise<void> {
-    await this.createDataStructure(true);
-    const path = resolveFrameworkPath(this.settings);
-    if (!(await pathExists(this.app, path))) {
-      new Notice("框架文件还不存在，先点「创建目录结构」。");
-      return;
-    }
-    await openFile(this.app, path);
   }
 
   async testAiConnection(): Promise<void> {

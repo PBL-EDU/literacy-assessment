@@ -250,10 +250,6 @@ export async function ensureDataStructure(app: App, settings: AssessmentSettings
   for (const frameworkSub of ["组织框架", "团队框架", "导师框架"]) {
     await ensureFolder(app, `${root}/${FOLDERS.framework}/${frameworkSub}`);
   }
-  const frameworkPath = normalizePath(resolveFrameworkPath(settings));
-  if (!(await pathExists(app, frameworkPath))) {
-    await writeText(app, frameworkPath, DEFAULT_FRAMEWORK);
-  }
   const templatePath = `${root}/${FOLDERS.templates}/活动报告模板.md`;
   if (!(await pathExists(app, templatePath))) {
     await writeText(app, templatePath, ACTIVITY_REPORT_TEMPLATE);
