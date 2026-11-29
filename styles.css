@@ -495,10 +495,10 @@
 .nav-folder-title[data-path*="/00_框架/."],
 .tree-item-self[data-path*="00_框架/_"],
 .tree-item-self[data-path*="/00_框架/_"],
-.tree-item-self[data-path*="/00_框架/."] { display: none !important; }
+.tree-item-self[data-path*="/00_框架/."] { display: none; }
 
 .nav-folder:has(> .nav-folder-title[data-path*="00_框架/_"]),
-.tree-item:has(> .tree-item-self[data-path*="00_框架/_"]) { display: none !important; }
+.tree-item:has(> .tree-item-self[data-path*="00_框架/_"]) { display: none; }
 
 .la-framework-diagnostics { display: flex; flex-direction: column; gap: 10px; }
 .la-framework-diagnostic { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 10px 12px; }
@@ -513,11 +513,11 @@
 .la-student-card p { margin: 4px 0; white-space: pre-wrap; }
 
 /* Legacy framework source folders should never appear in the mentor tree. */
-.nav-folder-title[data-path*="_租户"],
-.nav-folder-title[data-path*="_团队"],
-.nav-folder-title[data-path*="_个人"],
-.nav-folder-title[data-path*="_组织"],
-.tree-item-self[data-path*="_租户"],
-.tree-item-self[data-path*="_团队"],
-.tree-item-self[data-path*="_个人"],
-.tree-item-self[data-path*="_组织"] { display: none !important; }
+body .nav-folder-title[data-path*="_租户"],
+body .nav-folder-title[data-path*="_团队"],
+body .nav-folder-title[data-path*="_个人"],
+body .nav-folder-title[data-path*="_组织"],
+body .tree-item-self[data-path*="_租户"],
+body .tree-item-self[data-path*="_团队"],
+body .tree-item-self[data-path*="_个人"],
+body .tree-item-self[data-path*="_组织"] { display: none; }
