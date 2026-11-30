@@ -57,7 +57,7 @@ import { FrameworkDiagnosticsModal, frameworkDiagnostics, importFrameworkMarkdow
 import { parsePlanMarkdown, resolvePlanTargets } from "./plan";
 import { ensureLiteracyProfile } from "./profile";
 import { installBundleFromVault } from "./frameworkBundle";
-import { configureOrgClient, initOrgSession, joinOrganization, leaveOrganization, loginWithPhone, orgPublishTeamFramework, orgStatus, refreshOrgSession, requestPhoneLoginCode, type PhoneLoginResult } from "./org";
+import { configureOrgClient, initOrgSession, joinOrganization, leaveOrganization, loginWithEmail, loginWithPhone, orgPublishTeamFramework, orgStatus, refreshOrgSession, requestEmailLoginCode, requestPhoneLoginCode, type PhoneLoginResult } from "./org";
 import { writeMentorProfile } from "./mentorProfile";
 import { openStudentDirectory, syncStudentSummariesToOrg } from "./studentDirectory";
 import { openPublicReview, preparePublicReport, prepareStudentPublicReport } from "./publicReport";
@@ -565,6 +565,20 @@ export default class LiteracyAssessmentPlugin extends Plugin {
     const teamFrameworks = await syncTeamFrameworks(this.app, this.settings).catch(() => []);
     new Notice(`已加入组织：${this.settings.orgName}；组织框架 ${frameworks.length} 份，团队框架 ${teamFrameworks.length} 份`);
     this.refreshViews();
+  }
+
+  async requestEmailCode(input: { serverUrl: string; email: string }): Promise<void> {
+    await requestEmailLoginCode(this.settings, input);
+  }
+
+  async loginWithEmail(input: { serverUrl: string; email: string; code: string; deviceName?: string }): Promise<PhoneLoginResult> {
+    const result = await loginWithEmail(this.settings, input);
+    if (result.status === "active") {
+      await writeMentorProfile(this.app, this.settings);
+      await syncOrgFrameworks(this.app, this.settings).catch(() => []);
+      await syncTeamFrameworks(this.app, this.settings).catch(() => []);
+    }
+    return result;
   }
 
   async requestPhoneCode(input: { serverUrl: string; phone: string; joinCode?: string; displayName?: string }): Promise<void> {

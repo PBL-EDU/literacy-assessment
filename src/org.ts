@@ -152,6 +152,55 @@ export async function joinOrganization(
   await saveSettings?.();
 }
 
+export async function requestEmailLoginCode(
+  settings: AssessmentSettings,
+  input: { serverUrl?: string; email: string },
+): Promise<void> {
+  currentSettings = settings;
+  if (input.serverUrl) settings.orgServerUrl = input.serverUrl.trim().replace(/\/+$/, "");
+  const response = await requestUrl({
+    url: `${baseUrl(settings)}/api/auth/request-email-code`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: input.email.trim() }),
+    throw: false,
+  });
+  if (response.status >= 400) {
+    throw new OrgHttpError(response.status, errorText(Buffer.from(response.text ?? ""), response.status));
+  }
+}
+
+export async function loginWithEmail(
+  settings: AssessmentSettings,
+  input: { serverUrl?: string; email: string; code: string; deviceName?: string },
+): Promise<PhoneLoginResult> {
+  currentSettings = settings;
+  if (input.serverUrl) settings.orgServerUrl = input.serverUrl.trim().replace(/\/+$/, "");
+  const response = await requestUrl({
+    url: `${baseUrl(settings)}/api/auth/verify-email-code`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: input.email.trim(),
+      code: input.code.trim(),
+      deviceName: input.deviceName?.trim() || "Obsidian",
+    }),
+    throw: false,
+  });
+  const payload = response.text ? JSON.parse(response.text) as {
+    status?: string;
+    message?: string;
+    bundle?: AuthBundle;
+  } : {};
+  if (response.status >= 400) {
+    throw new OrgHttpError(response.status, errorText(Buffer.from(response.text ?? ""), response.status));
+  }
+  if (payload.status !== "active" || !payload.bundle) throw new Error("登录响应缺少会话信息");
+  setActive(payload.bundle, settings);
+  await saveSettings?.();
+  return { status: "active" };
+}
+
 export async function requestPhoneLoginCode(
   settings: AssessmentSettings,
   input: { serverUrl?: string; phone: string; joinCode?: string; displayName?: string },
