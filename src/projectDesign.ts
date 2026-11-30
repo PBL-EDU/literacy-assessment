@@ -27,6 +27,7 @@ export interface DesignTarget {
 export interface DesignActivity {
   title: string;
   type: "课堂" | "行动" | "其他";
+  date: string;
   duration: string;
   goalIds: string[];
   flow: string[];
@@ -41,7 +42,7 @@ export interface DesignActivity {
 
 export interface ProjectDesignDraft {
   title: string;
-  type: "项目" | "课程" | "活动群" | "其他";
+  type: "项目" | "课程" | "其他";
   source: string;
   drivingQuestion: string;
   targets: DesignTarget[];
@@ -83,7 +84,8 @@ export function designTargetKey(target: Pick<DesignTarget, "frameworkId" | "goal
 }
 
 function targetLabel(target: DesignTarget): string {
-  return `${target.goalId} ${target.title}（预期成果：${target.expectedText || target.expectedLevel || "未设置"}）`;
+  const expected = (target.expectedText || target.expectedLevel || "未设置").replace(/[；;]/g, "，");
+  return `${target.goalId} ${target.title}（预期成果：${expected}）`;
 }
 
 export function targetRefFromDesign(target: DesignTarget): TargetRef {
@@ -165,8 +167,9 @@ function normalizeActivities(raw: unknown, targets: DesignTarget[]): DesignActiv
     activities.push({
       title,
       type,
+      date: asString(record.date),
       duration: asString(record.duration),
-      goalIds: goalIds.length ? goalIds : targets[0] ? [targets[0].goalId] : [],
+      goalIds: (goalIds.length ? goalIds : targets[0] ? [targets[0].goalId] : []).slice(0, 2),
       flow: asStringArray(record.flow),
       teacherMoves: asStringArray(record.teacherMoves),
       studentTasks: asStringArray(record.studentTasks),
@@ -185,7 +188,7 @@ function normalizeDraft(raw: unknown, frameworks: FrameworkDefinition[], brief: 
   const project = asRecord(root.project);
   const targetResult = normalizeTargets(project.targets, frameworks);
   const typeRaw = asString(project.type);
-  const type = typeRaw === "课程" || typeRaw === "活动群" || typeRaw === "其他" ? typeRaw : "项目";
+  const type = typeRaw === "课程" || typeRaw === "其他" ? typeRaw : "项目";
   const activities = normalizeActivities(root.activities, targetResult.targets);
   return {
     title: asString(project.title, brief.title || "未命名项目"),
@@ -201,8 +204,9 @@ function normalizeDraft(raw: unknown, frameworks: FrameworkDefinition[], brief: 
       ? activities
       : [
           {
-            title: "第一次活动",
+            title: "第一次行动",
             type: "课堂",
+            date: "",
             duration: "",
             goalIds: targetResult.targets[0] ? [targetResult.targets[0].goalId] : [],
             flow: [],
@@ -233,25 +237,25 @@ function briefText(brief: ProjectDesignBrief): string {
 }
 
 const SYSTEM_PROMPT = `你是「白日梦行动」的项目设计助手，服务一线导师。
-你的任务是把活动想法转成可执行的素养项目草案。
+你的任务是把行动想法转成可执行的素养项目草案。
 
 必须遵守：
-1. 先理解学生愿望和教师意图，再设计活动；
-2. 使用逆向设计：目标 → 具体行为表现 → 证据 → 活动；
+1. 先理解学生愿望和教师意图，再设计行动；
+2. 使用逆向设计：目标 → 具体行为表现 → 证据 → 行动；
 3. 只能使用提供的框架目标 ID 和 level，不得编造；
 4. 项目目标 2–4 个主目标，1–2 个补充目标；
-5. 设计 3–6 个连续活动；每个活动聚焦 1–2 个项目目标；
-6. 每个活动要有流程、教师引导、学生任务、材料、观察点、证据计划；
+5. 设计 3–6 个连续行动；每个行动聚焦 1–2 个项目目标；
+6. 每个行动要有流程、教师引导、学生任务、材料、观察点、证据计划；
 7. 观察点必须具体可执行，不写“观察合作能力”这类空话；
 8. 不评价学生，不写学生姓名、负面标签或诊断；
-9. 活动要符合给定年龄、时间和材料条件；
+9. 行动要符合给定年龄、时间和材料条件；
 10. 只输出一个 JSON 对象，不要 Markdown 代码围栏。
 
 JSON 结构：
 {
   "project": {
     "title": "",
-    "type": "项目|课程|活动群|其他",
+    "type": "项目|课程|其他",
     "source": "",
     "drivingQuestion": "",
     "targets": [
@@ -265,6 +269,7 @@ JSON 结构：
     {
       "title": "",
       "type": "课堂|行动|其他",
+      "date": "",
       "duration": "",
       "goalIds": [],
       "flow": [],
@@ -291,7 +296,7 @@ function userPrompt(brief: ProjectDesignBrief, frameworks: FrameworkDefinition[]
     current ? "\n【当前草案】\n" + JSON.stringify(current, null, 2) : "",
     instruction ? "\n【导师修改要求】\n" + instruction : "",
     "",
-    "请生成完整项目草案。目标必须来自上面的框架 ID；每个活动选择 1–2 个项目目标。",
+    "请生成完整项目草案。目标必须来自上面的框架 ID；每个行动选择 1–2 个项目目标。",
   ].join("\n");
 }
 

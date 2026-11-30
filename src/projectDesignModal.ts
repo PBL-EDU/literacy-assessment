@@ -6,7 +6,7 @@ import type {
   NewSeriesInput,
 } from "./types";
 import { todayISO } from "./core";
-import { createActivity, createSeries, openFile, syncAllRelations } from "./vault";
+import { createActivity, createSeries, openFile, readText, syncAllRelations, writeText } from "./vault";
 import {
   designGoalText,
   designTargetKey,
@@ -20,7 +20,7 @@ import {
   type ProjectDesignDraft,
 } from "./projectDesign";
 
-type ProjectType = "项目" | "课程" | "活动群" | "其他";
+type ProjectType = "项目" | "课程" | "其他";
 type ActivityType = "课堂" | "行动" | "其他";
 
 function lines(value: string): string[] {
@@ -75,7 +75,7 @@ export class ProjectDesignModal extends Modal {
     this.contentEl.empty();
     this.contentEl.createEl("p", {
       cls: "la-design-intro",
-      text: "AI 是可选助手。你可以先写简报，让 AI 生成项目和活动草案，再逐项修改；也可以直接手动新建项目。",
+      text: "AI 是可选助手。你可以先写简报，让 AI 生成项目和行动草案，再逐项修改；也可以直接手动新建项目。",
     });
     this.briefEl = this.contentEl.createDiv({ cls: "la-design-brief" });
     this.renderBrief();
@@ -168,7 +168,7 @@ export class ProjectDesignModal extends Modal {
     const typeRow = meta.createDiv({ cls: "la-design-field" });
     typeRow.createEl("label", { text: "项目类型" });
     const type = typeRow.createEl("select");
-    for (const value of ["项目", "课程", "活动群", "其他"] as ProjectType[]) type.createEl("option", { value, text: value });
+    for (const value of ["项目", "课程", "其他"] as ProjectType[]) type.createEl("option", { value, text: value });
     type.value = draft.type;
     type.onchange = () => { draft.type = type.value as ProjectType; };
 
@@ -212,15 +212,16 @@ export class ProjectDesignModal extends Modal {
       if (target.rationale) label.createEl("span", { cls: "la-design-rationale", text: target.rationale });
     }
 
-    this.draftEl.createEl("h3", { text: `活动序列（${draft.activities.length}）` });
+    this.draftEl.createEl("h3", { text: `行动序列（${draft.activities.length}）` });
     const activities = this.draftEl.createDiv({ cls: "la-design-activities" });
     draft.activities.forEach((activity, index) => this.renderActivity(activities, activity, index));
 
-    const add = this.draftEl.createEl("button", { text: "+ 添加活动" });
+    const add = this.draftEl.createEl("button", { text: "+ 添加行动" });
     add.onclick = () => {
       draft.activities.push({
-        title: "新活动",
+        title: "新行动",
         type: "课堂",
+        date: "",
         duration: "",
         goalIds: [],
         flow: [],
@@ -239,7 +240,7 @@ export class ProjectDesignModal extends Modal {
     const chat = this.draftEl.createDiv({ cls: "la-design-chat" });
     const instruction = chat.createEl("textarea");
     instruction.rows = 2;
-    instruction.placeholder = "例如：第二次活动太难了，减少访谈任务；增加一次学生自主选择。";
+    instruction.placeholder = "例如：第二次行动太难了，减少访谈任务；增加一次学生自主选择。";
     const send = chat.createEl("button", { text: "让 AI 修改草案" });
     send.onclick = () => void this.refine(instruction.value);
 
@@ -253,7 +254,7 @@ export class ProjectDesignModal extends Modal {
   private renderActivity(container: HTMLElement, activity: DesignActivity, index: number): void {
     const card = container.createDiv({ cls: "la-design-card" });
     const header = card.createDiv({ cls: "la-design-card-head" });
-    header.createEl("strong", { text: `活动 ${index + 1}` });
+    header.createEl("strong", { text: `行动 ${index + 1}` });
     const remove = header.createEl("button", { text: "删除" });
     remove.onclick = () => {
       this.draft!.activities.splice(index, 1);
@@ -276,7 +277,7 @@ export class ProjectDesignModal extends Modal {
 
     const grid = card.createDiv({ cls: "la-design-grid" });
     const titleRow = grid.createDiv({ cls: "la-design-field" });
-    titleRow.createEl("label", { text: "活动名称" });
+    titleRow.createEl("label", { text: "行动名称" });
     const title = titleRow.createEl("input", { type: "text" });
     title.value = activity.title;
     title.oninput = () => { activity.title = title.value; };
@@ -288,6 +289,12 @@ export class ProjectDesignModal extends Modal {
     type.value = activity.type;
     type.onchange = () => { activity.type = type.value as ActivityType; };
 
+    const dateRow = grid.createDiv({ cls: "la-design-field" });
+    dateRow.createEl("label", { text: "计划日期" });
+    const date = dateRow.createEl("input", { type: "date" });
+    date.value = activity.date;
+    date.oninput = () => { activity.date = date.value; };
+
     const durationRow = grid.createDiv({ cls: "la-design-field" });
     durationRow.createEl("label", { text: "时长" });
     const duration = durationRow.createEl("input", { type: "text" });
@@ -295,7 +302,7 @@ export class ProjectDesignModal extends Modal {
     duration.oninput = () => { activity.duration = duration.value; };
 
     const goalBox = card.createDiv({ cls: "la-design-goals" });
-    goalBox.createDiv({ cls: "la-design-label", text: "活动目标（从项目目标中选择，1–2 个）" });
+    goalBox.createDiv({ cls: "la-design-label", text: "行动目标（从项目目标中选择，1–2 个）" });
     for (const target of this.draft!.targets) {
       if (!this.selectedTargetKeys.has(designTargetKey(target))) continue;
       const label = goalBox.createEl("label", { cls: "la-design-target" });
@@ -305,7 +312,7 @@ export class ProjectDesignModal extends Modal {
         if (checkbox.checked) {
           if (activity.goalIds.length >= 2) {
             checkbox.checked = false;
-            new Notice("每个活动最多聚焦 2 个目标。");
+            new Notice("每个行动最多聚焦 2 个目标。");
             return;
           }
           activity.goalIds.push(target.goalId);
@@ -316,9 +323,14 @@ export class ProjectDesignModal extends Modal {
       label.createSpan({ text: `${target.goalId} ${target.title}` });
     }
 
-    this.renderListField(card, "活动流程", activity.flow, "一行一步");
+    this.renderListField(card, "行动流程", activity.flow, "一行一步");
+    this.renderListField(card, "教师引导", activity.teacherMoves, "教师说什么、做什么");
+    this.renderListField(card, "学生任务", activity.studentTasks, "学生具体做什么");
+    this.renderListField(card, "材料建议", activity.materials, "所需材料");
     this.renderListField(card, "观察点", activity.observationFocus, "具体可观察的行为");
     this.renderListField(card, "证据计划", activity.evidencePlan, "学生产出或记录");
+    this.renderListField(card, "差异化支持", activity.differentiation, "对不同学生的支持");
+    this.renderListField(card, "风险与替代", activity.risks, "可能的问题和替代方案");
   }
 
   private renderListField(
@@ -356,6 +368,41 @@ export class ProjectDesignModal extends Modal {
     }
   }
 
+  private async appendProjectDesign(path: string): Promise<void> {
+    if (!this.draft) return;
+    const parts = [
+      "## 设计说明",
+      "",
+      this.draft.source ? `### 项目来源\n${this.draft.source}` : "",
+      this.draft.drivingQuestion ? `### 驱动性问题\n${this.draft.drivingQuestion}` : "",
+      this.draft.outcomes ? `### 项目成果\n${this.draft.outcomes}` : "",
+      this.draft.assessmentPlan ? `### 评估计划\n${this.draft.assessmentPlan}` : "",
+      this.draft.observationPlan ? `### 观察计划\n${this.draft.observationPlan}` : "",
+    ].filter(Boolean);
+    const markdown = await readText(this.app, path);
+    await writeText(this.app, path, `${markdown.trimEnd()}\n\n${parts.join("\n\n")}\n`);
+  }
+
+  private async appendActionDesign(path: string, activity: DesignActivity): Promise<void> {
+    const section = (title: string, values: string[]): string =>
+      values.length ? `### ${title}\n${values.map((value) => `- ${value}`).join("\n")}` : "";
+    const parts = [
+      "## 行动设计",
+      "",
+      section("行动流程", activity.flow),
+      section("教师引导", activity.teacherMoves),
+      section("学生任务", activity.studentTasks),
+      section("材料建议", activity.materials),
+      section("观察点", activity.observationFocus),
+      section("证据计划", activity.evidencePlan),
+      section("差异化支持", activity.differentiation),
+      section("风险与替代", activity.risks),
+    ].filter(Boolean);
+    if (!parts.length) return;
+    const markdown = await readText(this.app, path);
+    await writeText(this.app, path, `${markdown.trimEnd()}\n\n${parts.join("\n\n")}\n`);
+  }
+
   private async create(): Promise<void> {
     if (this.busy || !this.draft) return;
     const targets = this.draft.targets.filter((target) => this.selectedTargetKeys.has(designTargetKey(target)));
@@ -364,11 +411,11 @@ export class ProjectDesignModal extends Modal {
       return;
     }
     if (!this.draft.activities.length) {
-      new Notice("至少保留一个活动。");
+      new Notice("至少保留一个行动。");
       return;
     }
     this.busy = true;
-    const notice = new Notice("正在创建项目与活动草稿……", 0);
+    const notice = new Notice("正在创建项目与行动草稿……", 0);
     try {
       const targetRefs = targets.map(targetRefFromDesign);
       const projectInput: NewSeriesInput = {
@@ -381,15 +428,17 @@ export class ProjectDesignModal extends Modal {
         targets: targetRefs,
       };
       const project = await createSeries(this.app, this.settings, projectInput);
+      await this.appendProjectDesign(project.notePath);
       for (const [index, activity] of this.draft.activities.entries()) {
         const activityTargets = targets.filter((target) => activity.goalIds.includes(target.goalId));
         if (!activityTargets.length) {
-          throw new Error(`活动 ${index + 1} 没有选择项目目标。`);
+          throw new Error(`行动 ${index + 1} 没有选择项目目标。`);
         }
         const input: NewActivityInput = {
-          title: activity.title.trim() || `活动 ${index + 1}`,
+          title: activity.title.trim() || `行动 ${index + 1}`,
           type: activity.type,
-          date: todayISO(),
+          date: activity.date || todayISO(),
+          status: "计划中",
           startTime: "",
           endTime: "",
           mentor: "",
@@ -401,12 +450,13 @@ export class ProjectDesignModal extends Modal {
           framework_refs: designTargetsRefs(activityTargets),
           targets: activityTargets.map(targetRefFromDesign),
         };
-        await createActivity(this.app, this.settings, input);
+        const created = await createActivity(this.app, this.settings, input);
+        await this.appendActionDesign(created.notePath, activity);
       }
       await syncAllRelations(this.app, this.settings);
       await openFile(this.app, project.notePath);
       this.onCreated();
-      new Notice(`已创建项目「${project.meta.title}」和 ${this.draft.activities.length} 个活动草稿。`);
+      new Notice(`已创建项目「${project.meta.title}」和 ${this.draft.activities.length} 个行动草稿。`);
       this.close();
     } catch (error) {
       new Notice(`创建未完全成功：${error instanceof Error ? error.message : String(error)}`, 12000);

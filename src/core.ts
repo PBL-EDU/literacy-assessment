@@ -608,7 +608,7 @@ export function normalizeActivityMeta(raw: Record<string, unknown>, folder: stri
 export function normalizeSeriesMeta(raw: Record<string, unknown>, folder: string): SeriesMeta {
   const title = asString(raw.title) || folder.split(/[\\/]/).pop() || "未命名系列";
   const typeRaw = asString(raw.series_type ?? raw.type, "项目");
-  const type = typeRaw === "课程" || typeRaw === "活动群" || typeRaw === "其他" ? typeRaw : "项目";
+  const type = typeRaw === "课程" || typeRaw === "其他" ? typeRaw : "项目";
   return {
     series_id: asString(raw.series_id) || seriesIdFor(title),
     title,

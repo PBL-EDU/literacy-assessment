@@ -690,7 +690,7 @@ export class NewSeriesModal extends Modal {
 
     new Setting(contentEl)
       .setName("项目名称")
-      .setDesc("一个项目/课程/活动群的共同名称；行动会放在它的 行动/ 子文件夹")
+      .setDesc("一个项目/课程的共同名称；行动会放在它的 行动/ 子文件夹")
       .addText((text) =>
         text.setPlaceholder("例如：2026 秋职业探索课 / 社区小店调研项目").onChange((value) => {
           this.input.title = value;
@@ -701,7 +701,6 @@ export class NewSeriesModal extends Modal {
       dropdown
         .addOption("项目", "项目")
         .addOption("课程", "课程")
-        .addOption("活动群", "活动群")
         .addOption("其他", "其他")
         .setValue(this.input.type)
         .onChange((value) => {

@@ -265,7 +265,7 @@ export async function ensureDataStructure(app: App, settings: AssessmentSettings
   for (const frameworkSub of ["组织框架", "团队框架", "导师框架"]) {
     await ensureFolder(app, `${root}/${FOLDERS.framework}/${frameworkSub}`);
   }
-  const templatePath = `${root}/${FOLDERS.templates}/活动报告模板.md`;
+  const templatePath = `${root}/${FOLDERS.templates}/行动报告模板.md`;
   if (!(await pathExists(app, templatePath))) {
     await writeText(app, templatePath, ACTIVITY_REPORT_TEMPLATE);
   }
@@ -594,7 +594,7 @@ export async function createStudentProfile(app: App, settings: AssessmentSetting
 export async function findActivityReportPath(app: App, record: ActivityRecord): Promise<string | null> {
   const candidates = [
     `${record.folder}/${SUBFOLDERS.reports}/${activityReportFileName(record.meta)}`,
-    `${record.folder}/${SUBFOLDERS.reports}/活动成长报告.md`,
+    `${record.folder}/${SUBFOLDERS.reports}/行动成长报告.md`,
     `${record.folder}/${SUBFOLDERS.reports}/行动成长报告.md`,
   ];
   for (const path of candidates) {
@@ -707,7 +707,7 @@ function renderActivityNote(meta: ActivityMeta): string {
   lines.push("");
   lines.push("## 报告");
   lines.push("");
-  lines.push("生成后见 报告/活动成长报告.md。");
+  lines.push("生成后见 报告/行动成长报告.md。");
   lines.push("");
   return lines.join("\n");
 }
@@ -774,7 +774,7 @@ export async function createActivity(
           : [],
     student_targets: input.student_targets ?? {},
     plan_id: input.plan_id,
-    status: "收集中",
+    status: input.status?.trim() || "收集中",
     series: seriesRecord?.meta.title ?? "",
     series_id: seriesRecord?.meta.series_id ?? "",
     sequence: Number.isFinite(sequenceRaw) && sequenceRaw > 0 ? Math.round(sequenceRaw) : null,

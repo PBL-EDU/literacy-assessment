@@ -1,6 +1,6 @@
 /**
  * 活动评估：把活动笔记、观察、转写、图像说明交给 AI，
- * 产出证据 JSON + 活动成长报告。
+ * 产出证据 JSON + 行动成长报告。
  */
 import type { App } from "obsidian";
 import type { ActivityAssessment, ActivityRecord, AssessmentSettings, ContextBlock } from "./types";
@@ -240,7 +240,7 @@ export async function assessActivity(
     });
   }
 
-  progress.status("写入证据清单与活动成长报告…");
+  progress.status("写入证据清单与行动成长报告…");
   const evidenceJsonPath = `${record.folder}/${SUBFOLDERS.evidence}/${"证据.json"}`;
   const evidenceNotePath = `${record.folder}/${SUBFOLDERS.evidence}/${"证据.md"}`;
   const reportPath = `${record.folder}/${SUBFOLDERS.reports}/${activityReportFileName(record.meta)}`;

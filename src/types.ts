@@ -3,7 +3,7 @@
  */
 
 export type ActivityType = "项目" | "课程" | "课堂" | "活动" | "行动" | "其他";
-export type SeriesType = "项目" | "课程" | "活动群" | "其他";
+export type SeriesType = "项目" | "课程" | "其他";
 
 export type ArtifactKind = "audio" | "video" | "image" | "text" | "document" | "other";
 
@@ -267,7 +267,7 @@ export const MATERIAL_LIST_NOTE = "素材清单.md";
 export const IMAGE_NOTES_NOTE = "图像说明.md";
 export const EVIDENCE_JSON = "证据.json";
 export const EVIDENCE_NOTE = "证据.md";
-export const ACTIVITY_REPORT_NOTE = "活动成长报告.md";
+export const ACTIVITY_REPORT_NOTE = "行动成长报告.md";
 
 export interface ActivityMeta {
   action_id: string;
@@ -370,6 +370,8 @@ export interface NewActivityInput {
   mentor: string;
   participantsText: string;
   goalsText: string;
+  /** planned 行动可先创建，后续排期 */
+  status?: string;
   series: string;
   sequence: string;
   groups: string[];
