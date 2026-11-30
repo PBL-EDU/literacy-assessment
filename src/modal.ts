@@ -15,18 +15,16 @@ import type {
   AssessmentSettings,
   StudentTargetOverride,
 } from "./types";
-import { hashString, parseGoals, parseParticipants, todayISO } from "./core";
+import { hashString, parseParticipants, todayISO } from "./core";
 import { frameworkSourceLabel } from "./framework";
 import { readProfile } from "./profile";
 import type { ParsedPlan } from "./plan";
 
 export interface ActivityFormOptions {
   series: Array<{ name: string; count: number }>;
-  seriesGoals: Record<string, string[]>;
   seriesTargets: Record<string, TargetRef[]>;
   groups: Array<{ name: string; members: string[] }>;
   students: string[];
-  goals: string[];
   frameworks: FrameworkDefinition[];
   settings: AssessmentSettings;
   defaultFrameworkRefs: FrameworkRef[];
@@ -221,10 +219,11 @@ function renderCustomTargets(container: HTMLElement, selected: Map<string, Targe
   refresh();
 }
 
-function renderActionTargets(
+function renderProjectTargets(
   container: HTMLElement,
   baseTargets: TargetRef[],
   selected: Map<string, TargetRef>,
+  frameworks: FrameworkDefinition[],
 ): void {
   const retainedCustom = [...selected.values()].filter((target) => target.kind === "custom");
   selected.clear();
@@ -237,7 +236,7 @@ function renderActionTargets(
   for (const target of retainedCustom) selected.set(`custom::${target.goalId}`, target);
 
   container.empty();
-  const title = container.createDiv({ cls: "la-choice-title", text: "行动目标（继承项目）" });
+  const title = container.createDiv({ cls: "la-choice-title", text: "行动目标（从项目目标中选择）" });
   title.setAttr("data-la", "action-targets");
   if (!baseTargets.length) {
     container.createEl("p", {
@@ -266,7 +265,7 @@ function renderActionTargets(
     } else {
       label.createSpan({
         cls: "la-target-path",
-        text: `期望 ${target.expectedLevel ?? "未设定"}（继承，只读）`,
+        text: `预期成果：${targetExpectedOutcome(frameworks, target)}（继承，只读）`,
       });
     }
   }
@@ -294,7 +293,7 @@ function levelIndex(framework: FrameworkDefinition, value: string | undefined): 
   return framework.levels.findIndex((level) => level.key === value || level.label === value);
 }
 function oneLine(value: string | undefined): string {
-  return (value ?? "").replace(/\s+/g, " ").trim();
+  return (value ?? "").replace(/[；;]/g, "，").replace(/\s+/g, " ").trim();
 }
 
 function targetExpectedOutcome(
@@ -321,10 +320,8 @@ export class NewActivityModal extends Modal {
   private input: NewActivityInput;
   private selectedStudents = new Set<string>();
   private selectedGroups = new Set<string>();
-  private selectedGoals = new Set<string>();
   private selectedTargets = new Map<string, TargetRef>();
   private newParticipants = "";
-  private newGoals = "";
   private sequenceSelect: HTMLSelectElement | null = null;
   private targetBox: HTMLElement | null = null;
   private gapBox: HTMLElement | null = null;
@@ -368,13 +365,10 @@ export class NewActivityModal extends Modal {
 
     new Setting(contentEl)
       .setName("类型")
-      .setDesc("「行动」是总称：项目、课程、课堂、活动、其他，都按每次行动记录")
+      .setDesc("项目/课程在项目层设置；行动类型只记录本次课堂、行动或其他")
       .addDropdown((dropdown) =>
         dropdown
           .addOption("课堂", "课堂")
-          .addOption("课程", "课程")
-          .addOption("项目", "项目")
-          .addOption("活动", "活动")
           .addOption("行动", "行动")
           .addOption("其他", "其他")
           .setValue(this.input.type)
@@ -487,32 +481,6 @@ export class NewActivityModal extends Modal {
         area.inputEl.rows = 2;
       });
 
-    const goalBox = contentEl.createDiv({ cls: "la-choice" });
-    goalBox.createDiv({ cls: "la-choice-title", text: "教学目标（可多选）" });
-    for (const goal of this.options.goals) {
-      const label = goalBox.createEl("label");
-      const checkbox = label.createEl("input");
-      checkbox.type = "checkbox";
-      checkbox.addEventListener("change", () => {
-        if (checkbox.checked) this.selectedGoals.add(goal);
-        else this.selectedGoals.delete(goal);
-      });
-      label.createSpan({ text: goal });
-    }
-    if (!this.options.goals.length) {
-      goalBox.createEl("p", { cls: "la-hint", text: "还没有可复用的目标；可在下面新增。" });
-    }
-
-    new Setting(contentEl)
-      .setName("新增教学目标")
-      .setDesc("一行一条；会和勾选的目标合并")
-      .addTextArea((area) => {
-        area.setPlaceholder("例如：能说出小店为谁提供了什么价值").onChange((value) => {
-          this.newGoals = value;
-        });
-        area.inputEl.rows = 2;
-      });
-
     const targetBox = contentEl.createDiv({ cls: "la-choice la-target-picker" });
     this.targetBox = targetBox;
     targetBox.addEventListener("change", () => void this.renderStudentGaps());
@@ -535,8 +503,19 @@ export class NewActivityModal extends Modal {
 
   private renderActionTargets(): void {
     if (!this.targetBox) return;
-    const base = this.input.series === "暂不归属" ? [] : this.options.seriesTargets[this.input.series] ?? [];
-    renderActionTargets(this.targetBox, base, this.selectedTargets);
+    const retainedCustom = [...this.selectedTargets.values()].filter((target) => target.kind === "custom");
+    this.selectedTargets.clear();
+    for (const target of retainedCustom) this.selectedTargets.set(`custom::${target.goalId}`, target);
+
+    this.targetBox.empty();
+    if (this.input.series === "暂不归属") {
+      this.targetBox.createDiv({ cls: "la-choice-title", text: "独立行动目标（从框架选择）" });
+      renderTargetTree(this.targetBox, this.options.frameworks, this.selectedTargets);
+      renderCustomTargets(this.targetBox, this.selectedTargets);
+    } else {
+      const base = this.options.seriesTargets[this.input.series] ?? [];
+      renderProjectTargets(this.targetBox, base, this.selectedTargets, this.options.frameworks);
+    }
     void this.renderStudentGaps();
   }
 
@@ -633,16 +612,25 @@ export class NewActivityModal extends Modal {
     const targetLabels = [...this.selectedTargets.values()].map((target) =>
       targetListLabel(this.options.frameworks, target),
     );
-    const inheritedGoals = this.input.series === "暂不归属" ? [] : this.options.seriesGoals[this.input.series] ?? [];
-    const goals = Array.from(new Set([...this.selectedGoals, ...parseGoals(this.newGoals), ...inheritedGoals, ...targetLabels]));
-    if (!goals.length) {
-      new Notice("至少选/写一条教学目标，或选择一个已有项目以继承项目目标。");
+    if (!targetLabels.length) {
+      new Notice("至少选择一个项目目标、框架目标或自定义目标。");
       return;
     }
+    const refs: FrameworkRef[] = [];
+    for (const target of this.selectedTargets.values()) {
+      if (target.kind === "custom" || !target.frameworkId) continue;
+      if (refs.some((ref) => ref.id === target.frameworkId && ref.source === target.source)) continue;
+      refs.push({
+        id: target.frameworkId,
+        role: refs.length ? "supplementary" : "primary",
+        source: target.source,
+      });
+    }
+    this.input.framework_refs = refs;
     this.input.targets = [...this.selectedTargets.values()];
     this.input.student_targets = this.studentTargets;
     this.input.participantsText = participants.join("、");
-    this.input.goalsText = goals.join("\n");
+    this.input.goalsText = targetLabels.join("\n");
     this.input.groups = [...this.selectedGroups];
     this.input.title = this.input.title.trim();
     this.close();

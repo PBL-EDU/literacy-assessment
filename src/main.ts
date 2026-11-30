@@ -64,7 +64,7 @@ import { openPublicReview, preparePublicReport, prepareStudentPublicReport } fro
 import { approveReport, isApproved, readReview, requestChanges } from "./review";
 import { PendingReviewsModal, ReviewModal, type PendingReviewItem } from "./reviewModal";
 import { writeExternalReport } from "./external";
-import { groupActionsBySeries, LEGACY_SERIES_FOLDER, todayISO, unique } from "./core";
+import { groupActionsBySeries, LEGACY_SERIES_FOLDER, todayISO } from "./core";
 import { importGetnoteRecordings } from "./ingest";
 import { testGetnoteConnection as testGetnote } from "./getnote";
 
@@ -439,18 +439,11 @@ export default class LiteracyAssessmentPlugin extends Plugin {
         series.push({ name: activity.meta.series, count: 1 });
       }
     }
-    const goals = unique([
-      ...seriesRecords.flatMap((item) => item.meta.goals),
-      ...activities.flatMap((activity) => activity.meta.goals),
-      ...frameworks.flatMap((framework) => framework.goals.map((goal) => `${goal.id} ${goal.title}`)),
-    ]);
     return {
       series,
-      seriesGoals: Object.fromEntries(seriesRecords.map((item) => [item.meta.title, item.meta.goals])),
       seriesTargets: Object.fromEntries(seriesRecords.map((item) => [item.meta.title, item.meta.targets ?? []])),
       groups: groupRecords.map((item) => ({ name: item.meta.name, members: item.meta.members })),
       students,
-      goals,
       frameworks,
       settings: this.settings,
       defaultFrameworkRefs: frameworks.length ? [{ id: frameworks[0].id, role: "primary" as const }] : [],
