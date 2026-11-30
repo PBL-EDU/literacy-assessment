@@ -281,6 +281,25 @@ function levelIndex(framework: FrameworkDefinition, value: string | undefined): 
   if (!value) return -1;
   return framework.levels.findIndex((level) => level.key === value || level.label === value);
 }
+function targetExpectedOutcome(
+  frameworks: FrameworkDefinition[],
+  target: TargetRef,
+): string {
+  if (target.kind === "custom") {
+    return (target.expectedLevelText ?? "").trim() || "未填写预期成果";
+  }
+  const framework = frameworkForTarget(frameworks, target);
+  if (!framework) return "未找到框架";
+  const goal = framework.goals.find((item) => item.id === target.goalId);
+  if (!goal) return "未找到目标";
+  if (!target.expectedLevel) return "未设置预期 level";
+  return (goal.levels[target.expectedLevel] ?? "").trim() || "未填写该 level 的具体表现";
+}
+
+function targetListLabel(frameworks: FrameworkDefinition[], target: TargetRef): string {
+  const base = target.kind === "custom" ? target.title : `${target.goalId} ${target.title}`;
+  return `${base}（预期成果：${targetExpectedOutcome(frameworks, target)}）`;
+}
 
 export class NewActivityModal extends Modal {
   private input: NewActivityInput;
@@ -596,7 +615,7 @@ export class NewActivityModal extends Modal {
       return;
     }
     const targetLabels = [...this.selectedTargets.values()].map((target) =>
-      target.kind === "custom" ? target.title : `${target.path}（${target.goalId}）`,
+      targetListLabel(this.options.frameworks, target),
     );
     const inheritedGoals = this.input.series === "暂不归属" ? [] : this.options.seriesGoals[this.input.series] ?? [];
     const goals = Array.from(new Set([...this.selectedGoals, ...parseGoals(this.newGoals), ...inheritedGoals, ...targetLabels]));
@@ -787,7 +806,7 @@ export class NewSeriesModal extends Modal {
               }
             }
             const targetLabels = [...this.selectedTargets.values()].map((target) =>
-      target.kind === "custom" ? target.title : `${target.path}（${target.goalId}）`,
+      targetListLabel(this.frameworks, target),
     );
             const goalsText = [this.input.goalsText, ...targetLabels].filter(Boolean).join("\n");
             this.onSubmit({ ...this.input, title: this.input.title.trim(), framework_refs: refs, targets: [...this.selectedTargets.values()], goalsText });

@@ -212,17 +212,20 @@ export function wikiLink(path: string, label: string): string {
   return `[[${target}|${alias}]]`;
 }
 
-const LINK_BLOCK_START = "<!-- literacy-links:start -->";
-const LINK_BLOCK_END = "<!-- literacy-links:end -->";
+const LINK_BLOCK_START = "%% literacy-links:start %%";
+const LINK_BLOCK_END = "%% literacy-links:end %%";
 
 export async function upsertLinkBlock(app: App, path: string, block: string): Promise<void> {
   if (!(await pathExists(app, path))) return;
   const markdown = await readText(app, path);
   const section = `${LINK_BLOCK_START}\n${block.trim()}\n${LINK_BLOCK_END}`;
-  const pattern = /<!-- literacy-links:start -->[\s\S]*?<!-- literacy-links:end -->/;
+  const pattern = /%% literacy-links:start %%[\s\S]*?%% literacy-links:end %%/;
+  const legacyPattern = /<!-- literacy-links:start -->[\s\S]*?<!-- literacy-links:end -->/;
   const next = pattern.test(markdown)
     ? markdown.replace(pattern, section)
-    : `${markdown.trimEnd()}\n\n${section}\n`;
+    : legacyPattern.test(markdown)
+      ? markdown.replace(legacyPattern, section)
+      : `${markdown.trimEnd()}\n\n${section}\n`;
   if (next !== markdown) await writeText(app, path, next);
 }
 
@@ -934,7 +937,7 @@ async function syncInlineLinks(
   const frontmatterMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(markdown);
   const prefix = frontmatterMatch ? frontmatterMatch[0] : "";
   const body = markdown.slice(prefix.length);
-  const blockPattern = /<!-- literacy-links:start -->[\s\S]*?<!-- literacy-links:end -->/;
+  const blockPattern = /(?:%% literacy-links:start %%[\s\S]*?%% literacy-links:end %%|<!-- literacy-links:start -->[\s\S]*?<!-- literacy-links:end -->)/;
   const blockMatch = blockPattern.exec(body);
   const block = blockMatch?.[0] ?? "";
   const bodyWithoutBlock = blockMatch ? body.replace(blockMatch[0], "") : body;
@@ -955,9 +958,33 @@ async function syncInlineLinks(
   if (next !== body) await writeText(app, path, `${prefix}${next}`);
 }
 
+async function frameworkLinkIndex(
+  app: App,
+  settings: AssessmentSettings,
+): Promise<Map<string, { name: string; path: string }>> {
+  const root = normalizePath(`${settings.dataRoot}/${FOLDERS.framework}/`);
+  const index = new Map<string, { name: string; path: string }>();
+  for (const file of app.vault.getFiles()) {
+    if (file.extension !== "md" || !file.path.startsWith(root)) continue;
+    if (/\/导师信息\.md$/i.test(file.path)) continue;
+    const markdown = await readText(app, file.path);
+    const frontmatter = splitFrontmatter(markdown).frontmatter;
+    const read = (key: string): string => {
+      const match = new RegExp(`(?:^|\\n)${key}:\\s*["']?([^"\\n]+)["']?\\s*$`, "m").exec(frontmatter);
+      return match?.[1]?.trim() ?? "";
+    };
+    const id = read("framework_id");
+    if (!id) continue;
+    const name = read("name") || file.basename.replace(/\.md$/i, "");
+    index.set(id, { name, path: file.path });
+  }
+  return index;
+}
+
 export async function syncAllRelations(app: App, settings: AssessmentSettings): Promise<void> {
   const activities = await listActivities(app, settings);
   const seriesList = await listSeriesRecords(app, settings);
+  const frameworkIndex = await frameworkLinkIndex(app, settings);
   const groupList = await listGroups(app, settings);
   const studentNames = unique([
     ...activities.flatMap((activity) => activity.meta.participants),
@@ -979,7 +1006,7 @@ export async function syncAllRelations(app: App, settings: AssessmentSettings): 
   for (const group of groupList) addEntity(group.meta.name, group.notePath);
   for (const [name, path] of studentNotes) addEntity(name, path);
   for (const activity of activities) addEntity(activity.meta.title, activity.notePath);
-  addEntity("素养框架", resolveFrameworkPath(settings));
+  for (const framework of frameworkIndex.values()) addEntity(framework.name, framework.path);
   const entityIndex: EntityLink[] = [...entityMap].map(([name, path]) => ({ name, path }));
 
   const studentLink = (name: string) => {
@@ -995,7 +1022,13 @@ export async function syncAllRelations(app: App, settings: AssessmentSettings): 
     return series ? wikiLink(series.notePath, name) : name;
   };
   const actionLink = (activity: ActivityRecord) => wikiLink(activity.notePath, activity.meta.title);
-  const frameworkLink = wikiLink(resolveFrameworkPath(settings), "素养框架");
+  const frameworkLinks = (refs: { id: string }[] | undefined): string => {
+    const links = (refs ?? [])
+      .map((ref) => frameworkIndex.get(ref.id))
+      .filter((item): item is { name: string; path: string } => Boolean(item))
+      .map((item) => wikiLink(item.path, item.name));
+    return links.length ? unique(links).join("、") : "暂未绑定";
+  };
 
   const relationBlock = (activity: ActivityRecord): string => {
     const lines = ["## 关联", ""];
@@ -1006,7 +1039,7 @@ export async function syncAllRelations(app: App, settings: AssessmentSettings): 
     if (activity.meta.participants.length) {
       lines.push(`- 学员：${activity.meta.participants.map(studentLink).join("、")}`);
     }
-    lines.push(`- 框架：${frameworkLink}`);
+    lines.push(`- 框架：${frameworkLinks(activity.meta.framework_refs)}`);
     return lines.join("\n");
   };
 
@@ -1039,7 +1072,7 @@ export async function syncAllRelations(app: App, settings: AssessmentSettings): 
     if (relatedGroups.length) lines.push(`- 小组：${relatedGroups.map((group) => groupLink(group.meta.name)).join("、")}`);
     if (relatedActions.length) lines.push(`- 行动：${relatedActions.map(actionLink).join("、")}`);
     if (relatedStudents.length) lines.push(`- 学员：${relatedStudents.map(studentLink).join("、")}`);
-    lines.push(`- 框架：${frameworkLink}`);
+    lines.push(`- 框架：${frameworkLinks(series.meta.framework_refs)}`);
     await upsertLinkBlock(app, series.notePath, lines.join("\n"));
     await syncInlineLinks(app, series.notePath, entityIndex, new Set([series.meta.title]));
   }

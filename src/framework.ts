@@ -161,6 +161,7 @@ export function frameworkFiles(app: App, settings: AssessmentSettings): string[]
     .filter((file) => file.extension === "md")
     .map((file) => file.path)
     .filter((path) => path.startsWith(root))
+    .filter((path) => !/\/导师信息\.md$/i.test(path))
     .filter((path) => !path.includes("/_历史/"))
     .filter((path) => {
       if (path.includes("/_组织/")) return path.startsWith(`${root}_组织/cache/`);

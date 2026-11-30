@@ -5,7 +5,22 @@ import { ensureFolder, writeText } from "./vault";
 export const MENTOR_PROFILE_FILENAME = "导师信息.md";
 
 export function mentorProfilePath(settings: AssessmentSettings): string {
-  return normalizePath(`${settings.dataRoot}/00_框架/${MENTOR_PROFILE_FILENAME}`);
+  return normalizePath(`${settings.dataRoot}/${MENTOR_PROFILE_FILENAME}`);
+}
+
+const LEGACY_MENTOR_PROFILE_PATH = "00_框架/导师信息.md";
+
+export async function migrateMentorProfile(
+  app: App,
+  settings: AssessmentSettings,
+): Promise<void> {
+  const root = normalizePath(settings.dataRoot);
+  const oldPath = normalizePath(`${root}/${LEGACY_MENTOR_PROFILE_PATH}`);
+  const nextPath = mentorProfilePath(settings);
+  if (!(await app.vault.adapter.exists(oldPath))) return;
+  if (await app.vault.adapter.exists(nextPath)) return;
+  await app.vault.adapter.mkdir(root).catch(() => undefined);
+  await app.vault.adapter.rename(oldPath, nextPath);
 }
 
 function yamlValue(value: string): string {
@@ -18,6 +33,7 @@ function yamlValue(value: string): string {
  * plain note is the visible, human-readable identity record.
  */
 export async function writeMentorProfile(app: App, settings: AssessmentSettings): Promise<void> {
+  await migrateMentorProfile(app, settings);
   if (!settings.orgName.trim()) return;
   const path = mentorProfilePath(settings);
   await ensureFolder(app, path.slice(0, path.lastIndexOf("/")));
