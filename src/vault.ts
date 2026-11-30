@@ -579,7 +579,7 @@ export async function createStudentProfile(app: App, settings: AssessmentSetting
         "",
         "（导师可在这里补充该学员本阶段的个性化素养目标。）",
         "",
-        "## 参与活动",
+        "## 参与行动",
         "",
         "（生成阶段报告时会自动汇总。）",
         "",
@@ -690,10 +690,10 @@ function renderActivityNote(meta: ActivityMeta): string {
   if (meta.goals.length) {
     for (const goal of meta.goals) lines.push(`- ${goal}`);
   } else {
-    lines.push("（导师补充：本次活动希望孩子发展什么？）");
+    lines.push("（导师补充：本次行动希望孩子发展什么？）");
   }
   lines.push("");
-  lines.push("## 活动流程");
+  lines.push("## 行动流程");
   lines.push("");
   lines.push("（导师补充：环节、时间、分组、任务。）");
   lines.push("");
@@ -1151,15 +1151,15 @@ scale: 自定义
 - 看具体行为、情境和变化，不贴标签；
 - 没有证据写「未观察到」，不写「不具备」；
 - level 只表示当前材料中的表现，不是对孩子的总体评价；
-- 一次活动只评估本次活动目标覆盖的维度。
+- 一次行动只评估本次行动目标覆盖的维度。
 `;
 
 
-export const ACTIVITY_REPORT_TEMPLATE = `# 活动成长报告模板
+export const ACTIVITY_REPORT_TEMPLATE = `# 行动成长报告模板
 
 > 生成报告后，导师可以按这个结构手动补充或修改。
 
-## 一、活动概览
+## 一、行动概览
 
 ## 二、教学目标与证据覆盖
 

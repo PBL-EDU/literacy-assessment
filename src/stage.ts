@@ -1,5 +1,5 @@
 /**
- * 阶段性报告：把一个学员跨活动的证据汇总，对照素养框架生成阶段报告。
+ * 阶段性报告：把一个学员跨行动的成果证据汇总，对照素养框架生成阶段报告。
  */
 import type { App } from "obsidian";
 import type {
@@ -64,7 +64,7 @@ function activityEvidenceText(assessment: ActivityAssessment, student: string): 
     .map((e) => `- [${e.level}] ${e.dimension} / ${e.goal}：${e.quote}（来源：${e.source}；${e.origin}）`)
     .join("\n");
   return [
-    `活动：${assessment.activity_title}（${assessment.date}，${assessment.activity_type}）`,
+    `行动：${assessment.activity_title}（${assessment.date}，${assessment.activity_type}）`,
     `概述：${assessment.overview}`,
     "目标覆盖：",
     goals || "（没有记录）",
@@ -387,12 +387,12 @@ export async function generateStageReport(
   period: string,
   progress: ProgressSink,
 ): Promise<StageResult> {
-  progress.status(`汇总 ${student} 的活动记录…`);
+  progress.status(`汇总 ${student} 的行动记录…`);
   const activities = (await listActivities(app, settings)).filter((activity) =>
     activity.meta.participants.some((name) => name === student),
   );
   if (!activities.length) {
-    throw new Error(`没有找到 ${student} 的活动记录。先确认行动笔记里的 participants 写了该学员。`);
+    throw new Error(`没有找到 ${student} 的行动记录。先确认行动笔记里的 participants 写了该学员。`);
   }
   activities.sort((a, b) => (a.meta.date || "").localeCompare(b.meta.date || ""));
 
@@ -403,20 +403,20 @@ export async function generateStageReport(
     if (block) blocks.push(block);
   }
   if (!blocks.length) {
-    throw new Error("这些活动还没有生成活动报告或证据，先逐个生成活动成长报告。");
+    throw new Error("这些行动还没有生成成长报告或证据，先逐个生成行动成长报告。");
   }
 
   const frameworkMeta = await reportFramework(app, settings);
   const framework = frameworkMeta.text;
   const context = buildContext(blocks, settings.maxContextChars);
-  if (context.truncated) progress.log("多次活动的材料较长，已做中间省略。");
+  if (context.truncated) progress.log("多次行动的材料较长，已做中间省略。");
 
   const start = activities[0]?.meta.date ?? "";
   const end = activities[activities.length - 1]?.meta.date ?? "";
   const fallbackPeriod = start && end ? `${start} 至 ${end}` : todayISO();
   const label = period.trim() || fallbackPeriod;
 
-  progress.status(`调用 AI 汇总 ${blocks.length} 次活动…`);
+  progress.status(`调用 AI 汇总 ${blocks.length} 次行动…`);
   const messages = buildStageMessages({
     student,
     period: label,
@@ -480,7 +480,7 @@ export async function generateSeriesReport(
     if (block) blocks.push(block);
   }
   if (!blocks.length) {
-    throw new Error("项目内还没有活动报告或证据，先逐个生成活动成长报告。");
+    throw new Error("项目内还没有行动报告或证据，先逐个生成行动成长报告。");
   }
 
   const projectSeries = (await listSeriesRecords(app, settings)).find((item) => item.meta.title === seriesName);

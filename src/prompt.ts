@@ -50,7 +50,7 @@ export interface ActivityPromptInput {
   photos: string[];
 }
 
-const ACTIVITY_SYSTEM = `你是「白日梦行动」的素养评估助手。你的工作是把一线教育者收集的课堂素材，整理成可以核验的证据，并对照本次活动的教学目标写一份成长报告。
+const ACTIVITY_SYSTEM = `你是「白日梦行动」的素养评估助手。你的工作是把一线教育者收集的课堂素材，整理成可以核验的证据，并对照本次行动的教学目标写一份成长报告。
 
 必须遵守：
 1. 只使用提供的材料。材料里没有的，不写。
@@ -64,14 +64,14 @@ const ACTIVITY_SYSTEM = `你是「白日梦行动」的素养评估助手。你�
 
 输出结构：
 {
-  "overview": "本次活动整体情况，200 字以内",
+  "overview": "本次行动整体情况，200 字以内",
   "goal_analysis": [
     {"goal": "教学目标原文", "coverage": "充分|部分|不足|未判断", "comment": "哪些证据支持这个判断"}
   ],
   "students": [
     {
       "student": "学员姓名",
-      "summary": "该学员在本次活动中的具体表现，150 字以内",
+      "summary": "该学员在本次行动中的具体表现，150 字以内",
       "evidence": [
         {
           "goal": "对应的教学目标",
@@ -90,11 +90,11 @@ const ACTIVITY_SYSTEM = `你是「白日梦行动」的素养评估助手。你�
       "missing_evidence": ["还缺什么证据"]
     }
   ],
-  "mentor_suggestions": ["给导师的活动设计/观察建议，1-3 条"],
+  "mentor_suggestions": ["给导师的行动设计/观察建议，1-3 条"],
   "missing_evidence": ["整体上还缺哪些证据"]
 }
 
-注意：students 必须覆盖活动信息里的全部参与者；没有材料的学员也要保留，evidence 为空，missing_evidence 写清楚。`;
+注意：students 必须覆盖行动信息里的全部参与者；没有材料的学员也要保留，evidence 为空，missing_evidence 写清楚。`;
 
 export function buildActivityMessages(input: ActivityPromptInput): ChatMessage[] {
   const { meta, framework, context, contextTruncated } = input;
@@ -116,7 +116,7 @@ export function buildActivityMessages(input: ActivityPromptInput): ChatMessage[]
         .map(([student, rows]) => `${student}：${rows.map((row) => `${row.targetKey} → ${row.expectedLevel ?? row.expectedLevelText ?? "未设定"}`).join("；")}`)
         .join("\n")
     : "（无）";
-  const user = `【活动信息】
+  const user = `【行动信息】
 - 名称：${meta.title}
 - 类型：${meta.type}
 - 日期：${meta.date}
@@ -124,7 +124,7 @@ export function buildActivityMessages(input: ActivityPromptInput): ChatMessage[]
 - 参与者：${meta.participants.length ? meta.participants.join("、") : "未填写"}
 - 素养框架：${meta.framework || "未指定"}
 
-【本次活动的教学目标】
+【本次行动的教学目标】
 ${meta.goals.length ? meta.goals.map((g, i) => `${i + 1}. ${g}`).join("\n") : "（导师未填写教学目标；请在 missing_evidence 里提醒补充）"}
 
 【结构化目标与期望 level】
@@ -158,10 +158,10 @@ export interface StagePromptInput {
   activityTitles: string[];
 }
 
-const STAGE_SYSTEM = `你是「白日梦行动」的阶段性素养评估助手。你要把同一名学员在多次活动中的证据汇总起来，对照素养发展目标，写一份阶段性成长报告。
+const STAGE_SYSTEM = `你是「白日梦行动」的阶段性素养评估助手。你要把同一名学员在多次行动中的证据汇总起来，对照素养发展目标，写一份阶段性成长报告。
 
 必须遵守：
-1. 只使用提供的多次活动证据与报告，不编造。
+1. 只使用提供的多次行动证据与报告，不编造。
 2. 区分「原文」与「推断」；推断标注置信度。
 3. 没有证据的维度写「未观察到」或「证据不足」，不要下负面结论。
 4. 看变化，不只看单次表现：进步、稳定、波动都要有证据。
@@ -172,7 +172,7 @@ const STAGE_SYSTEM = `你是「白日梦行动」的阶段性素养评估助手�
 {
   "overview": "阶段整体情况，250 字以内",
   "goal_progress": [
-    {"goal": "素养目标/维度", "level": "量表 level 或 未判断", "evidence_summary": "跨活动证据摘要", "trend": "进步|稳定|波动|证据不足"}
+    {"goal": "素养目标/维度", "level": "量表 level 或 未判断", "evidence_summary": "跨行动证据摘要", "trend": "进步|稳定|波动|证据不足"}
   ],
   "evidence": [
     {"student": "同学", "goal": "目标", "dimension": "维度", "level": "量表 level 或 未判断", "quote": "引文", "source": "活动名/文件名 @ 时间", "confidence": 0.0, "origin": "原文|推断", "note": "可选"}
@@ -185,12 +185,12 @@ const STAGE_SYSTEM = `你是「白日梦行动」的阶段性素养评估助手�
 export function buildStageMessages(input: StagePromptInput): ChatMessage[] {
   const user = `【同学】${input.student}
 【阶段】${input.period}
-【覆盖活动】${input.activityTitles.length ? input.activityTitles.join("；") : "（没有找到该学员的活动记录）"}
+【覆盖行动】${input.activityTitles.length ? input.activityTitles.join("；") : "（没有找到该学员的活动记录）"}
 
 【素养发展目标（框架摘录）】
 ${input.framework || "（没有找到素养框架文件）"}
 
-【多次活动证据与报告】
+【多次行动证据与报告】
 ${input.context || "（没有可用证据）"}
 
 请严格按系统提示的 JSON 结构输出。`;

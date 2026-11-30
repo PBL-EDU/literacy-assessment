@@ -287,7 +287,7 @@ export function renderStageReport(s: StageAssessment): string {
       lines.push("");
     }
   } else {
-    lines.push("（本阶段没有可核验的跨活动证据。）");
+    lines.push("（本阶段没有可核验的跨行动证据。）");
   }
   lines.push("## 四、优势");
   lines.push("");

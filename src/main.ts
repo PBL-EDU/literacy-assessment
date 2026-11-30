@@ -118,7 +118,7 @@ export default class LiteracyAssessmentPlugin extends Plugin {
     });
     this.addCommand({
       id: "report-active",
-      name: "生成当前活动的成长报告",
+      name: "生成当前行动的成长报告",
       callback: () => void this.runOnActive((record) => this.runReport(record)),
     });
     this.addCommand({ id: "stage-report", name: "生成阶段性成长报告", callback: () => void this.runStageReport() });
@@ -170,7 +170,7 @@ export default class LiteracyAssessmentPlugin extends Plugin {
         );
         menu.addItem((item) =>
           item
-            .setTitle("素养评估：生成活动报告")
+            .setTitle("素养评估：生成行动报告")
             .setIcon("file-text")
             .onClick(() => void this.runFolder(folder, (record) => this.runReport(record))),
         );
@@ -529,12 +529,12 @@ export default class LiteracyAssessmentPlugin extends Plugin {
 
   async runReport(record: ActivityRecord): Promise<void> {
     const ok = await this.confirm(
-      "本次将把活动笔记、导师观察、转写与图像说明发送到设置里的 AI 服务，生成证据、level 建议、总体评估和建议报告。生成后需要你在「审核报告」里审核 level 和总体结论；批准前 PDF 不可导出。",
+      "本次将把行动笔记、导师观察、转写与图像说明发送到设置里的 AI 服务，生成证据、level 建议、总体评估和建议报告。生成后需要你在「审核报告」里审核 level 和总体结论；批准前 PDF 不可导出。",
     );
     if (!ok) return;
 
     let reportPath = "";
-    await this.withProgress("生成活动成长报告", async (progress) => {
+    await this.withProgress("生成行动成长报告", async (progress) => {
       const result = await assessActivity(this.app, this.settings, record, progress);
       reportPath = result.reportPath;
     });
@@ -830,7 +830,7 @@ export default class LiteracyAssessmentPlugin extends Plugin {
     new StageReportModal(this.app, students, (student, period) => {
       void (async () => {
         const ok = await this.confirm(
-          `将为「${student}」汇总跨活动证据并发送到 AI 服务，生成阶段性成长报告。`,
+          `将为「${student}」汇总跨行动证据并发送到 AI 服务，生成阶段性成长报告。`,
         );
         if (!ok) return;
         let reportPath = "";
@@ -979,7 +979,7 @@ export default class LiteracyAssessmentPlugin extends Plugin {
   async exportActiveReportPdf(): Promise<void> {
     const file = this.app.workspace.getActiveFile();
     if (!file || !this.isReportPath(file.path)) {
-      new Notice("先打开一份活动/项目/阶段成长报告，再导出 PDF。");
+      new Notice("先打开一份行动/项目/阶段成长报告，再导出 PDF。");
       return;
     }
     await this.exportPdf(file.path);

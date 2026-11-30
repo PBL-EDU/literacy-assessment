@@ -1158,7 +1158,7 @@ export class SeriesReportModal extends Modal {
 
     contentEl.createEl("p", {
       cls: "la-hint",
-      text: "项目报告会汇总该项目内每个行动的活动报告/证据，对照素养框架看跨行动变化。单次行动请用「生成报告」。",
+      text: "项目报告会汇总该项目内每个行动的成长报告/证据，对照素养框架看跨行动变化。单次行动请用「生成报告」。",
     });
   }
 
@@ -1233,7 +1233,7 @@ export class StageReportModal extends Modal {
 
     new Setting(contentEl)
       .setName("学员")
-      .setDesc("只汇总 participants 里包含该名字的活动")
+      .setDesc("只汇总 participants 里包含该名字的行动")
       .addDropdown((dropdown) => {
         for (const name of this.students) dropdown.addOption(name, name);
         dropdown.setValue(this.student).onChange((value) => {
@@ -1243,7 +1243,7 @@ export class StageReportModal extends Modal {
 
     new Setting(contentEl)
       .setName("阶段标签")
-      .setDesc("留空则自动用第一次到最近一次活动的日期范围")
+      .setDesc("留空则自动用第一次到最近一次行动的日期范围")
       .addText((text) => text.setPlaceholder("例如：2026 秋 / 第一阶段").onChange((value) => {
         this.period = value;
       }));
