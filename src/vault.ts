@@ -345,6 +345,7 @@ export async function createSeries(
     goals: parseGoals(input.goalsText),
     framework_refs: input.framework_refs ?? [],
     targets: input.targets ?? [],
+    student_targets: input.student_targets ?? {},
     plan_id: input.plan_id,
     created_at: nowISO(),
     status: "进行中",

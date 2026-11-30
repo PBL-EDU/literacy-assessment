@@ -325,6 +325,7 @@ export interface NewSeriesInput {
   goalsText: string;
   framework_refs?: FrameworkRef[];
   targets?: TargetRef[];
+  student_targets?: Record<string, StudentTargetOverride[]>;
   plan_id?: string;
 }
 

@@ -339,11 +339,15 @@ export default class LiteracyAssessmentPlugin extends Plugin {
   }
 
   async openAiProjectDesign(): Promise<void> {
-    const frameworks = await listFrameworks(this.app, this.settings);
+    const [frameworks, students] = await Promise.all([
+      listFrameworks(this.app, this.settings),
+      listStudents(this.app, this.settings),
+    ]);
     new ProjectDesignModal(
       this.app,
       this.settings,
       frameworks,
+      students,
       () => this.openCreateSeries(),
       () => this.refreshViews(),
     ).open();

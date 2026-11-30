@@ -1,4 +1,11 @@
-import type { AssessmentSettings, FrameworkDefinition, FrameworkRef, TargetRef, TargetSource } from "./types";
+import type {
+  AssessmentSettings,
+  FrameworkDefinition,
+  FrameworkRef,
+  StudentTargetOverride,
+  TargetRef,
+  TargetSource,
+} from "./types";
 import { chatJson } from "./ai";
 
 export interface ProjectDesignBrief {
@@ -10,6 +17,32 @@ export interface ProjectDesignBrief {
   focusDirections: string;
   materials: string;
   desiredOutcome: string;
+}
+
+export interface DesignLearnerLevel {
+  frameworkId: string;
+  goalId?: string;
+  goalTitle: string;
+  level: string;
+  updatedAt: string;
+}
+
+export interface DesignLearner {
+  alias: string;
+  name: string;
+  grade: string;
+  levels: DesignLearnerLevel[];
+}
+
+export interface DesignStudentSuggestion {
+  alias: string;
+  student: string;
+  frameworkId: string;
+  goalId: string;
+  currentLevel?: string;
+  expectedLevel?: string;
+  reason: string;
+  hasData: boolean;
 }
 
 export interface DesignTarget {
@@ -46,6 +79,7 @@ export interface ProjectDesignDraft {
   source: string;
   drivingQuestion: string;
   targets: DesignTarget[];
+  studentSuggestions: DesignStudentSuggestion[];
   outcomes: string;
   duration: string;
   assessmentPlan: string;
@@ -130,8 +164,8 @@ function normalizeTargets(raw: unknown, frameworks: FrameworkDefinition[]): { ta
       warnings.push(`跳过无效目标：${goalId || "缺少目标 ID"}`);
       continue;
     }
-    const framework = frameworks.find((item) => item.id === frameworkId);
-    const goal = framework?.goals.find((item) => item.id === goalId);
+    const framework = frameworks.find((entry) => entry.id === frameworkId);
+    const goal = framework?.goals.find((entry) => entry.id === goalId);
     if (!framework || !goal) {
       warnings.push(`框架中找不到目标：${frameworkId}/${goalId}`);
       continue;
@@ -152,6 +186,66 @@ function normalizeTargets(raw: unknown, frameworks: FrameworkDefinition[]): { ta
   }
   if (!targets.length) warnings.push("AI 没有返回可用目标，请手动补充目标。");
   return { targets, warnings };
+}
+
+function currentLevelFor(
+  learner: DesignLearner,
+  target: DesignTarget,
+): DesignLearnerLevel | undefined {
+  return learner.levels.find(
+    (level) =>
+      (!level.frameworkId || level.frameworkId === target.frameworkId) &&
+      (level.goalId === target.goalId ||
+        level.goalTitle === target.title ||
+        level.goalTitle.includes(target.title) ||
+        target.title.includes(level.goalTitle)),
+  );
+}
+
+function normalizeStudentSuggestions(
+  raw: unknown,
+  targets: DesignTarget[],
+  learners: DesignLearner[],
+  frameworks: FrameworkDefinition[],
+): { suggestions: DesignStudentSuggestion[]; warnings: string[] } {
+  const warnings: string[] = [];
+  const suggestions: DesignStudentSuggestion[] = [];
+  const byAlias = new Map(learners.map((learner) => [learner.alias, learner]));
+  const map = asRecord(raw);
+  for (const [alias, entries] of Object.entries(map)) {
+    const learner = byAlias.get(alias);
+    if (!learner) {
+      warnings.push(`忽略未知学生标识：${alias}`);
+      continue;
+    }
+    for (const item of Array.isArray(entries) ? entries : []) {
+      const record = asRecord(item);
+      const goalId = asString(record.goalId);
+      const target = targets.find((entry) => entry.goalId === goalId);
+      if (!target) {
+        warnings.push(`${alias} 建议了不存在于项目目标中的 ${goalId}`);
+        continue;
+      }
+      const current = currentLevelFor(learner, target);
+      const expectedLevel = asString(record.expectedLevel);
+      const framework = frameworks.find((entry) => entry.id === target.frameworkId);
+      const valid = expectedLevel && framework?.levels.some((level) => level.key === expectedLevel)
+        ? expectedLevel
+        : undefined;
+      if (expectedLevel && !valid) warnings.push(`${alias} ${goalId} 的 level 无效：${expectedLevel}`);
+      suggestions.push({
+        alias,
+        student: learner.name,
+        frameworkId: target.frameworkId,
+        goalId,
+        currentLevel: current?.level,
+        expectedLevel: valid,
+        reason: asString(record.reason),
+        hasData: Boolean(current),
+      });
+    }
+  }
+  return { suggestions, warnings };
 }
 
 function normalizeActivities(raw: unknown, targets: DesignTarget[]): DesignActivity[] {
@@ -183,10 +277,16 @@ function normalizeActivities(raw: unknown, targets: DesignTarget[]): DesignActiv
   return activities.slice(0, 8);
 }
 
-function normalizeDraft(raw: unknown, frameworks: FrameworkDefinition[], brief: ProjectDesignBrief): ProjectDesignDraft {
+function normalizeDraft(
+  raw: unknown,
+  frameworks: FrameworkDefinition[],
+  brief: ProjectDesignBrief,
+  learners: DesignLearner[],
+): ProjectDesignDraft {
   const root = asRecord(raw);
   const project = asRecord(root.project);
   const targetResult = normalizeTargets(project.targets, frameworks);
+  const studentResult = normalizeStudentSuggestions(root.studentTargets, targetResult.targets, learners, frameworks);
   const typeRaw = asString(project.type);
   const type = typeRaw === "课程" || typeRaw === "其他" ? typeRaw : "项目";
   const activities = normalizeActivities(root.activities, targetResult.targets);
@@ -196,6 +296,7 @@ function normalizeDraft(raw: unknown, frameworks: FrameworkDefinition[], brief: 
     source: asString(project.source, brief.studentWishes || brief.teacherIntent),
     drivingQuestion: asString(project.drivingQuestion),
     targets: targetResult.targets,
+    studentSuggestions: studentResult.suggestions,
     outcomes: asString(project.outcomes),
     duration: asString(project.duration),
     assessmentPlan: asString(project.assessmentPlan),
@@ -219,7 +320,7 @@ function normalizeDraft(raw: unknown, frameworks: FrameworkDefinition[], brief: 
             risks: [],
           },
         ],
-    warnings: targetResult.warnings,
+    warnings: [...targetResult.warnings, ...studentResult.warnings],
   };
 }
 
@@ -236,6 +337,23 @@ function briefText(brief: ProjectDesignBrief): string {
   ].join("\n");
 }
 
+function learnerText(learners: DesignLearner[]): string {
+  if (!learners.length) return "（未选择具体学生；只能按年级参考，目标 level 标记为待观察。）";
+  return learners
+    .map((learner) => {
+      const levels = learner.levels.length
+        ? learner.levels
+            .map(
+              (level) =>
+                `${level.frameworkId}/${level.goalTitle}：${level.level}${level.updatedAt ? `（更新于 ${level.updatedAt}）` : ""}`,
+            )
+            .join("；")
+        : "无当前 level 记录";
+      return `${learner.alias}（${learner.grade || "年级未填"}）：${levels}`;
+    })
+    .join("\n");
+}
+
 const SYSTEM_PROMPT = `你是「白日梦行动」的项目设计助手，服务一线导师。
 你的任务是把行动想法转成可执行的素养项目草案。
 
@@ -249,7 +367,14 @@ const SYSTEM_PROMPT = `你是「白日梦行动」的项目设计助手，服务
 7. 观察点必须具体可执行，不写“观察合作能力”这类空话；
 8. 不评价学生，不写学生姓名、负面标签或诊断；
 9. 行动要符合给定年龄、时间和材料条件；
-10. 只输出一个 JSON 对象，不要 Markdown 代码围栏。
+10. 项目目标 level 必须参考学生年级和提供的当前 level：
+    - 有当前 level 时，通常选择当前 level + 1；
+    - 已经是最高 level 时，选择保持/迁移/应用，不虚构更高 level；
+    - 没有当前 level 时，按年级参考，并标记待观察；
+    - 不能只按年级统一拔高；
+11. 对学生目标给出匿名学生标识（S1、S2...）的建议 level 和理由；
+12. 不发送或生成学生真实姓名；
+13. 只输出一个 JSON 对象，不要 Markdown 代码围栏。
 
 JSON 结构：
 {
@@ -264,6 +389,9 @@ JSON 结构：
     "outcomes": "",
     "duration": "",
     "assessmentPlan": ""
+  },
+  "studentTargets": {
+    "S1": [{"goalId": "", "expectedLevel": "", "reason": ""}]
   },
   "activities": [
     {
@@ -286,10 +414,19 @@ JSON 结构：
   "studentSelfAssessment": ""
 }`;
 
-function userPrompt(brief: ProjectDesignBrief, frameworks: FrameworkDefinition[], current?: ProjectDesignDraft, instruction?: string): string {
+function userPrompt(
+  brief: ProjectDesignBrief,
+  frameworks: FrameworkDefinition[],
+  learners: DesignLearner[],
+  current?: ProjectDesignDraft,
+  instruction?: string,
+): string {
   return [
     "【项目简报】",
     briefText(brief),
+    "",
+    "【学生当前水平（匿名）】",
+    learnerText(learners),
     "",
     "【可用框架与目标】",
     frameworkCatalog(frameworks),
@@ -297,6 +434,7 @@ function userPrompt(brief: ProjectDesignBrief, frameworks: FrameworkDefinition[]
     instruction ? "\n【导师修改要求】\n" + instruction : "",
     "",
     "请生成完整项目草案。目标必须来自上面的框架 ID；每个行动选择 1–2 个项目目标。",
+    "请按学生当前 level 给出 project.targets 的 expectedLevel 和 studentTargets。",
   ].join("\n");
 }
 
@@ -304,22 +442,24 @@ export async function generateProjectDesign(
   settings: AssessmentSettings,
   frameworks: FrameworkDefinition[],
   brief: ProjectDesignBrief,
+  learners: DesignLearner[] = [],
 ): Promise<ProjectDesignDraft> {
   const raw = await chatJson(
     settings,
     [
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userPrompt(brief, frameworks) },
+      { role: "user", content: userPrompt(brief, frameworks, learners) },
     ],
     { temperature: 0.35, maxTokens: 6000 },
   );
-  return normalizeDraft(raw, frameworks, brief);
+  return normalizeDraft(raw, frameworks, brief, learners);
 }
 
 export async function refineProjectDesign(
   settings: AssessmentSettings,
   frameworks: FrameworkDefinition[],
   brief: ProjectDesignBrief,
+  learners: DesignLearner[],
   current: ProjectDesignDraft,
   instruction: string,
 ): Promise<ProjectDesignDraft> {
@@ -327,11 +467,11 @@ export async function refineProjectDesign(
     settings,
     [
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userPrompt(brief, frameworks, current, instruction) },
+      { role: "user", content: userPrompt(brief, frameworks, learners, current, instruction) },
     ],
     { temperature: 0.3, maxTokens: 6000 },
   );
-  const next = normalizeDraft(raw, frameworks, brief);
+  const next = normalizeDraft(raw, frameworks, brief, learners);
   next.warnings = [...current.warnings, ...next.warnings];
   return next;
 }
@@ -355,4 +495,21 @@ export function designGoalText(targets: DesignTarget[], goalIds: string[]): stri
     .filter((target) => selected.has(target.goalId))
     .map((target) => targetLabel(target))
     .join("\n");
+}
+
+export function designStudentOverrides(draft: ProjectDesignDraft): Record<string, StudentTargetOverride[]> {
+  const result: Record<string, StudentTargetOverride[]> = {};
+  for (const suggestion of draft.studentSuggestions) {
+    if (!suggestion.expectedLevel) continue;
+    const target = draft.targets.find((item) => item.goalId === suggestion.goalId);
+    if (!target) continue;
+    const key = targetKey(target);
+    const row: StudentTargetOverride = {
+      targetKey: key,
+      expectedLevel: suggestion.expectedLevel,
+      reason: suggestion.reason,
+    };
+    (result[suggestion.student] ||= []).push(row);
+  }
+  return result;
 }

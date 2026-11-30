@@ -6,15 +6,18 @@ import type {
   NewSeriesInput,
 } from "./types";
 import { todayISO } from "./core";
+import { readProfile } from "./profile";
 import { createActivity, createSeries, openFile, readText, syncAllRelations, writeText } from "./vault";
 import {
   designGoalText,
+  designStudentOverrides,
   designTargetKey,
   designTargetsRefs,
   generateProjectDesign,
   refineProjectDesign,
   targetRefFromDesign,
   type DesignActivity,
+  type DesignLearner,
   type DesignTarget,
   type ProjectDesignBrief,
   type ProjectDesignDraft,
@@ -41,6 +44,8 @@ export class ProjectDesignModal extends Modal {
   private brief: ProjectDesignBrief;
   private draft: ProjectDesignDraft | null = null;
   private selectedTargetKeys = new Set<string>();
+  private selectedStudents = new Set<string>();
+  private learners: DesignLearner[] = [];
   private draftEl: HTMLElement | null = null;
   private busy = false;
   private briefEl: HTMLElement | null = null;
@@ -51,6 +56,7 @@ export class ProjectDesignModal extends Modal {
     app: App,
     private readonly settings: AssessmentSettings,
     private readonly frameworks: FrameworkDefinition[],
+    private readonly students: string[],
     onManual: () => void,
     onCreated: () => void,
   ) {
@@ -111,6 +117,26 @@ export class ProjectDesignModal extends Modal {
         area.oninput = () => { this.brief[key] = area.value; };
       }
     }
+    const learnerBox = this.briefEl.createDiv({ cls: "la-design-learners" });
+    learnerBox.createEl("h3", { text: "参考学生（可选）" });
+    learnerBox.createEl("p", {
+      cls: "la-design-note",
+      text: "选择后，AI 会使用匿名学生编号和成长报告中的当前 level 推荐目标 level；不会发送学生姓名。",
+    });
+    if (this.students.length) {
+      for (const student of this.students) {
+        const label = learnerBox.createEl("label", { cls: "la-design-target" });
+        const checkbox = label.createEl("input", { type: "checkbox" });
+        checkbox.onchange = () => {
+          if (checkbox.checked) this.selectedStudents.add(student);
+          else this.selectedStudents.delete(student);
+        };
+        label.createSpan({ text: student });
+      }
+    } else {
+      learnerBox.createEl("p", { cls: "la-design-note", text: "当前还没有学生记录；将只按年级参考生成。" });
+    }
+
     const actions = this.briefEl.createDiv({ cls: "la-design-actions" });
     const generate = actions.createEl("button", { cls: "mod-cta", text: "AI 生成项目草案" });
     generate.onclick = () => void this.generate();
@@ -134,7 +160,8 @@ export class ProjectDesignModal extends Modal {
     this.busy = true;
     const notice = new Notice("AI 正在设计项目，请稍候……", 0);
     try {
-      const draft = await generateProjectDesign(this.settings, this.frameworks, this.brief);
+      this.learners = await this.loadLearners();
+      const draft = await generateProjectDesign(this.settings, this.frameworks, this.brief, this.learners);
       this.draft = draft;
       this.selectedTargetKeys = new Set(draft.targets.map((target) => designTargetKey(target)));
       this.renderDraft();
@@ -144,6 +171,28 @@ export class ProjectDesignModal extends Modal {
       notice.hide();
       this.busy = false;
     }
+  }
+
+  private async loadLearners(): Promise<DesignLearner[]> {
+    const learners: DesignLearner[] = [];
+    let index = 0;
+    for (const student of this.students) {
+      if (!this.selectedStudents.has(student)) continue;
+      const profile = await readProfile(this.app, this.settings, student);
+      learners.push({
+        alias: `S${index + 1}`,
+        name: student,
+        grade: this.brief.ageOrGrade,
+        levels: profile.levels.map((level) => ({
+          frameworkId: level.frameworkId,
+          goalTitle: level.goal,
+          level: level.level,
+          updatedAt: level.updatedAt,
+        })),
+      });
+      index += 1;
+    }
+    return learners;
   }
 
   private renderDraft(): void {
@@ -210,6 +259,12 @@ export class ProjectDesignModal extends Modal {
       };
       label.createSpan({ text: targetText(target) });
       if (target.rationale) label.createEl("span", { cls: "la-design-rationale", text: target.rationale });
+      for (const suggestion of draft.studentSuggestions.filter((item) => item.goalId === target.goalId)) {
+        label.createDiv({
+          cls: "la-design-student-level",
+          text: `${suggestion.student}：${suggestion.hasData ? `当前 ${suggestion.currentLevel}` : "暂无当前 level"} → ${suggestion.expectedLevel || "待观察"}${suggestion.reason ? `（${suggestion.reason}）` : ""}`,
+        });
+      }
     }
 
     this.draftEl.createEl("h3", { text: `行动序列（${draft.activities.length}）` });
@@ -356,7 +411,7 @@ export class ProjectDesignModal extends Modal {
     this.busy = true;
     const notice = new Notice("AI 正在修改项目草案……", 0);
     try {
-      const next = await refineProjectDesign(this.settings, this.frameworks, this.brief, this.draft, instruction);
+      const next = await refineProjectDesign(this.settings, this.frameworks, this.brief, this.learners, this.draft, instruction);
       this.draft = next;
       this.selectedTargetKeys = new Set(next.targets.map((target) => designTargetKey(target)));
       this.renderDraft();
@@ -426,6 +481,7 @@ export class ProjectDesignModal extends Modal {
         goalsText: designGoalText(targets, targets.map((target) => target.goalId)),
         framework_refs: designTargetsRefs(targets),
         targets: targetRefs,
+        student_targets: designStudentOverrides(this.draft),
       };
       const project = await createSeries(this.app, this.settings, projectInput);
       await this.appendProjectDesign(project.notePath);
@@ -449,6 +505,7 @@ export class ProjectDesignModal extends Modal {
           groups: [],
           framework_refs: designTargetsRefs(activityTargets),
           targets: activityTargets.map(targetRefFromDesign),
+          student_targets: designStudentOverrides(this.draft),
         };
         const created = await createActivity(this.app, this.settings, input);
         await this.appendActionDesign(created.notePath, activity);
