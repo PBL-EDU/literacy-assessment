@@ -49,21 +49,26 @@ export class LiteracyView extends ItemView {
 
     this.renderHeader(container);
 
-    const activities = (await this.plugin.getActivities()).filter(
-      (activity) => activity.meta.status !== ARCHIVED,
-    );
-    if (!activities.length) {
-      const empty = container.createDiv({ cls: "la-empty" });
-      empty.setText("没有进行中的行动。点「新建行动」创建一次课堂/活动，或到文件目录查看已归档行动。");
-      return;
-    }
-
+    const [activities, seriesRecords] = await Promise.all([
+      this.plugin.getActivities(),
+      this.plugin.getSeries(),
+    ]);
+    const activeActivities = activities.filter((activity) => activity.meta.status !== ARCHIVED);
     const projects = new Map<string, ActivityRecord[]>();
-    for (const activity of activities) {
+    for (const series of seriesRecords) {
+      projects.set(series.meta.title, []);
+    }
+    for (const activity of activeActivities) {
       const project = activity.meta.series.trim() || "暂不归属";
       const list = projects.get(project) ?? [];
       list.push(activity);
       projects.set(project, list);
+    }
+
+    if (!projects.size) {
+      const empty = container.createDiv({ cls: "la-empty" });
+      empty.setText("还没有项目或行动。点「新建项目」创建项目，再新建行动。");
+      return;
     }
 
     const projectNames = [...projects.keys()].sort((a, b) => {

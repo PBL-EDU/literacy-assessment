@@ -119,9 +119,19 @@ function renderTargetTree(
           option.selected = existing?.expectedLevel === frameworkLevel.key;
         }
         levelSelect.disabled = !checkbox.checked;
+        let detail!: HTMLElement;
+        const updateDetail = (): void => {
+          const selectedLevel = levelSelect.value;
+          detail.setText(
+            selectedLevel
+              ? oneLine(goal.levels[selectedLevel]) || "该 level 暂无具体表现"
+              : goal.path || goal.title,
+          );
+        };
         levelSelect.onchange = () => {
           const target = selected.get(key);
           if (target) target.expectedLevel = levelSelect.value || undefined;
+          updateDetail();
         };
         checkbox.onchange = () => {
           if (checkbox.checked) {
@@ -132,9 +142,11 @@ function renderTargetTree(
             selected.delete(key);
           }
           levelSelect.disabled = !checkbox.checked;
+          updateDetail();
         };
         label.createSpan({ text: `${goal.id} ${goal.title}` });
-        label.createSpan({ cls: "la-target-path", text: goal.path || goal.title });
+        detail = label.createSpan({ cls: "la-target-path" });
+        updateDetail();
       }
       for (const child of node.children.values()) {
         if (level === 0) {
@@ -281,23 +293,27 @@ function levelIndex(framework: FrameworkDefinition, value: string | undefined): 
   if (!value) return -1;
   return framework.levels.findIndex((level) => level.key === value || level.label === value);
 }
+function oneLine(value: string | undefined): string {
+  return (value ?? "").replace(/\s+/g, " ").trim();
+}
+
 function targetExpectedOutcome(
   frameworks: FrameworkDefinition[],
   target: TargetRef,
 ): string {
   if (target.kind === "custom") {
-    return (target.expectedLevelText ?? "").trim() || "未填写预期成果";
+    return oneLine(target.expectedLevelText) || "未填写预期成果";
   }
   const framework = frameworkForTarget(frameworks, target);
   if (!framework) return "未找到框架";
   const goal = framework.goals.find((item) => item.id === target.goalId);
   if (!goal) return "未找到目标";
   if (!target.expectedLevel) return "未设置预期 level";
-  return (goal.levels[target.expectedLevel] ?? "").trim() || "未填写该 level 的具体表现";
+  return oneLine(goal.levels[target.expectedLevel]) || "未填写该 level 的具体表现";
 }
 
 function targetListLabel(frameworks: FrameworkDefinition[], target: TargetRef): string {
-  const base = target.kind === "custom" ? target.title : `${target.goalId} ${target.title}`;
+  const base = oneLine(target.kind === "custom" ? target.title : `${target.goalId} ${target.title}`);
   return `${base}（预期成果：${targetExpectedOutcome(frameworks, target)}）`;
 }
 

@@ -2,7 +2,7 @@
  * 素养评估 · Obsidian 插件入口。
  */
 import { MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
-import type { ActivityRecord, AssessmentSettings, NewActivityInput, NewSeriesInput } from "./types";
+import type { ActivityRecord, AssessmentSettings, NewActivityInput, NewSeriesInput, SeriesRecord } from "./types";
 import { ACTIONS_SUBFOLDER, DEFAULT_SETTINGS, FOLDERS } from "./types";
 import {
   createActivity,
@@ -227,6 +227,9 @@ export default class LiteracyAssessmentPlugin extends Plugin {
 
   async getActivities(): Promise<ActivityRecord[]> {
     return listActivities(this.app, this.settings);
+  }
+  async getSeries(): Promise<SeriesRecord[]> {
+    return listSeriesRecords(this.app, this.settings);
   }
 
   async openActivity(record: ActivityRecord): Promise<void> {

@@ -212,20 +212,32 @@ export function wikiLink(path: string, label: string): string {
   return `[[${target}|${alias}]]`;
 }
 
-const LINK_BLOCK_START = "%% literacy-links:start %%";
-const LINK_BLOCK_END = "%% literacy-links:end %%";
+function relationSectionRange(markdown: string): { start: number; end: number } | null {
+  const match = /^## 关联\s*$/m.exec(markdown);
+  if (!match) return null;
+  const start = match.index;
+  const after = start + match[0].length;
+  const next = /\n##\s+/.exec(markdown.slice(after));
+  const end = next ? after + next.index + 1 : markdown.length;
+  return { start, end };
+}
 
 export async function upsertLinkBlock(app: App, path: string, block: string): Promise<void> {
   if (!(await pathExists(app, path))) return;
   const markdown = await readText(app, path);
-  const section = `${LINK_BLOCK_START}\n${block.trim()}\n${LINK_BLOCK_END}`;
-  const pattern = /%% literacy-links:start %%[\s\S]*?%% literacy-links:end %%/;
-  const legacyPattern = /<!-- literacy-links:start -->[\s\S]*?<!-- literacy-links:end -->/;
-  const next = pattern.test(markdown)
-    ? markdown.replace(pattern, section)
-    : legacyPattern.test(markdown)
-      ? markdown.replace(legacyPattern, section)
-      : `${markdown.trimEnd()}\n\n${section}\n`;
+  const section = block.trim();
+  const markerPattern = /(?:%% literacy-links:start %%[\s\S]*?%% literacy-links:end %%|<!-- literacy-links:start -->[\s\S]*?<!-- literacy-links:end -->)/;
+  const range = relationSectionRange(markdown);
+  let next: string;
+  if (markerPattern.test(markdown)) {
+    next = markdown.replace(markerPattern, section);
+  } else if (range) {
+    const before = markdown.slice(0, range.start).trimEnd();
+    const after = markdown.slice(range.end).trimStart();
+    next = `${before}\n\n${section}\n${after ? `\n${after}` : ""}`;
+  } else {
+    next = `${markdown.trimEnd()}\n\n${section}\n`;
+  }
   if (next !== markdown) await writeText(app, path, next);
 }
 
@@ -937,10 +949,9 @@ async function syncInlineLinks(
   const frontmatterMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(markdown);
   const prefix = frontmatterMatch ? frontmatterMatch[0] : "";
   const body = markdown.slice(prefix.length);
-  const blockPattern = /(?:%% literacy-links:start %%[\s\S]*?%% literacy-links:end %%|<!-- literacy-links:start -->[\s\S]*?<!-- literacy-links:end -->)/;
-  const blockMatch = blockPattern.exec(body);
-  const block = blockMatch?.[0] ?? "";
-  const bodyWithoutBlock = blockMatch ? body.replace(blockMatch[0], "") : body;
+  const range = relationSectionRange(body);
+  const block = range ? body.slice(range.start, range.end) : "";
+  const bodyWithoutBlock = range ? `${body.slice(0, range.start)}${body.slice(range.end)}` : body;
 
   const byPath = new Map(index.map((item) => [item.path.replace(/\.md$/i, ""), item.name]));
   const names = new Set(index.map((item) => item.name));
@@ -954,7 +965,7 @@ async function syncInlineLinks(
   }
 
   const nextBody = autoLinkBody(bodyWithoutBlock, index, skipNames, used);
-  const next = block ? `${nextBody.trimEnd()}\n\n${block}\n` : nextBody;
+  const next = block ? `${nextBody.trimEnd()}\n\n${block}` : nextBody;
   if (next !== body) await writeText(app, path, `${prefix}${next}`);
 }
 
