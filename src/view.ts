@@ -98,6 +98,8 @@ export class LiteracyView extends ItemView {
     newProject.onclick = () => this.plugin.openCreateSeries();
     const newAction = actionGroup.createEl("button", { cls: "la-btn primary", text: "新建行动" });
     newAction.onclick = () => this.plugin.openCreateActivity();
+    const aiDesign = actionGroup.createEl("button", { cls: "la-btn", text: "✦ AI 设计项目" });
+    aiDesign.onclick = () => void this.plugin.openAiProjectDesign();
 
     const peopleGroup = this.createToolGroup(toolbar, "人");
     const newGroup = peopleGroup.createEl("button", { cls: "la-btn", text: "新建小组" });

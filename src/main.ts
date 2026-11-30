@@ -59,6 +59,7 @@ import { ensureLiteracyProfile } from "./profile";
 import { installBundleFromVault } from "./frameworkBundle";
 import { configureOrgClient, initOrgSession, joinOrganization, leaveOrganization, loginWithEmail, loginWithPhone, orgPublishTeamFramework, orgStatus, refreshOrgSession, requestEmailLoginCode, requestPhoneLoginCode, type PhoneLoginResult } from "./org";
 import { writeMentorProfile } from "./mentorProfile";
+import { ProjectDesignModal } from "./projectDesignModal";
 import { openStudentDirectory, syncStudentSummariesToOrg } from "./studentDirectory";
 import { openPublicReview, preparePublicReport, prepareStudentPublicReport } from "./publicReport";
 import { approveReport, isApproved, readReview, requestChanges } from "./review";
@@ -102,6 +103,7 @@ export default class LiteracyAssessmentPlugin extends Plugin {
 
     this.addCommand({ id: "open-panel", name: "打开素养评估面板", callback: () => void this.activateView() });
     this.addCommand({ id: "create-series", name: "新建项目", callback: () => this.openCreateSeries() });
+    this.addCommand({ id: "ai-design-project", name: "AI 设计项目", callback: () => void this.openAiProjectDesign() });
     this.addCommand({ id: "import-plan", name: "从标准 Markdown 导入项目/行动", callback: () => this.openImportPlan() });
     this.addCommand({ id: "create-group", name: "新建小组", callback: () => this.openCreateGroup() });
     this.addCommand({ id: "create-student", name: "新建同学", callback: () => this.openCreateStudent() });
@@ -334,6 +336,17 @@ export default class LiteracyAssessmentPlugin extends Plugin {
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error), 9000);
     }
+  }
+
+  async openAiProjectDesign(): Promise<void> {
+    const frameworks = await listFrameworks(this.app, this.settings);
+    new ProjectDesignModal(
+      this.app,
+      this.settings,
+      frameworks,
+      () => this.openCreateSeries(),
+      () => this.refreshViews(),
+    ).open();
   }
 
   openCreateSeries(): void {

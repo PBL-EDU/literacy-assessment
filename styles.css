@@ -521,3 +521,30 @@ body .tree-item-self[data-path*="_租户"],
 body .tree-item-self[data-path*="_团队"],
 body .tree-item-self[data-path*="_个人"],
 body .tree-item-self[data-path*="_组织"] { display: none; }
+
+
+/* AI project design modal */
+.la-design-modal .modal-content { max-height: 86vh; }
+.la-design-intro { color: var(--text-muted); line-height: 1.6; }
+.la-design-brief, .la-design-draft { display: flex; flex-direction: column; gap: 12px; }
+.la-design-field { display: flex; flex-direction: column; gap: 4px; }
+.la-design-field label { font-size: 12px; color: var(--text-muted); }
+.la-design-field input, .la-design-field textarea, .la-design-field select { width: 100%; }
+.la-design-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.la-design-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.la-design-note { color: var(--text-muted); font-size: 12px; }
+.la-design-warning { color: var(--text-warning); border: 1px solid var(--background-modifier-border); border-radius: 6px; padding: 8px 10px; }
+.la-design-project { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.la-design-targets { display: flex; flex-direction: column; gap: 4px; }
+.la-design-target { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.la-design-target input { width: auto; }
+.la-design-rationale { color: var(--text-muted); font-size: 12px; margin-left: 4px; }
+.la-design-activities { display: flex; flex-direction: column; gap: 10px; }
+.la-design-card { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.la-design-card-head { display: flex; align-items: center; gap: 6px; }
+.la-design-card-head button { margin-left: 0; }
+.la-design-card-head button:first-of-type { margin-left: auto; }
+.la-design-goals { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.la-design-label { width: 100%; color: var(--text-muted); font-size: 12px; }
+.la-design-chat { display: flex; flex-direction: column; gap: 6px; }
+.la-design-chat textarea { width: 100%; }

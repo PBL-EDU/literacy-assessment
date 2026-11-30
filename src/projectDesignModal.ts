@@ -1,0 +1,418 @@
+import { App, Modal, Notice } from "obsidian";
+import type {
+  AssessmentSettings,
+  FrameworkDefinition,
+  NewActivityInput,
+  NewSeriesInput,
+} from "./types";
+import { todayISO } from "./core";
+import { createActivity, createSeries, openFile, syncAllRelations } from "./vault";
+import {
+  designGoalText,
+  designTargetKey,
+  designTargetsRefs,
+  generateProjectDesign,
+  refineProjectDesign,
+  targetRefFromDesign,
+  type DesignActivity,
+  type DesignTarget,
+  type ProjectDesignBrief,
+  type ProjectDesignDraft,
+} from "./projectDesign";
+
+type ProjectType = "项目" | "课程" | "活动群" | "其他";
+type ActivityType = "课堂" | "行动" | "其他";
+
+function lines(value: string): string[] {
+  return value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+}
+
+function lineText(value: string[]): string {
+  return value.join("\n");
+}
+
+function targetText(target: DesignTarget): string {
+  const level = target.expectedLevel ? `${target.expectedLevel} · ` : "";
+  const expected = target.expectedText || "未设置预期表现";
+  return `${target.goalId} ${target.title}（${level}${expected}）`;
+}
+
+export class ProjectDesignModal extends Modal {
+  private brief: ProjectDesignBrief;
+  private draft: ProjectDesignDraft | null = null;
+  private selectedTargetKeys = new Set<string>();
+  private draftEl: HTMLElement | null = null;
+  private busy = false;
+  private briefEl: HTMLElement | null = null;
+  private readonly onManual: () => void;
+  private readonly onCreated: () => void;
+
+  constructor(
+    app: App,
+    private readonly settings: AssessmentSettings,
+    private readonly frameworks: FrameworkDefinition[],
+    onManual: () => void,
+    onCreated: () => void,
+  ) {
+    super(app);
+    this.onManual = onManual;
+    this.onCreated = onCreated;
+    this.brief = {
+      title: "",
+      studentWishes: "",
+      teacherIntent: "",
+      ageOrGrade: "",
+      duration: "",
+      focusDirections: "",
+      materials: "",
+      desiredOutcome: "",
+    };
+  }
+
+  onOpen(): void {
+    this.modalEl.addClass("la-design-modal");
+    this.titleEl.setText("AI 设计项目");
+    this.contentEl.empty();
+    this.contentEl.createEl("p", {
+      cls: "la-design-intro",
+      text: "AI 是可选助手。你可以先写简报，让 AI 生成项目和活动草案，再逐项修改；也可以直接手动新建项目。",
+    });
+    this.briefEl = this.contentEl.createDiv({ cls: "la-design-brief" });
+    this.renderBrief();
+    this.draftEl = this.contentEl.createDiv({ cls: "la-design-draft" });
+    this.renderDraft();
+  }
+
+  private renderBrief(): void {
+    if (!this.briefEl) return;
+    this.briefEl.empty();
+    this.briefEl.createEl("h3", { text: "项目简报" });
+    const fields: Array<[keyof ProjectDesignBrief, string, string]> = [
+      ["title", "项目名称", "例如：社区小店里的职业"],
+      ["studentWishes", "学生愿望/兴趣", "学生最近想做什么、关心什么"],
+      ["teacherIntent", "教师希望", "你希望学生经历什么、发展什么"],
+      ["ageOrGrade", "年龄/年级", "例如：五年级"],
+      ["duration", "时间安排", "例如：4 周，每周 1 次，每次 90 分钟"],
+      ["focusDirections", "希望重点关注的素养方向", "可不填；AI 会从框架中推荐"],
+      ["materials", "材料/场地/条件", "例如：校内、手机、访谈记录本"],
+      ["desiredOutcome", "期望成果", "例如：一次社区职业地图展览"],
+    ];
+    for (const [key, label, placeholder] of fields) {
+      const row = this.briefEl.createDiv({ cls: "la-design-field" });
+      row.createEl("label", { text: label });
+      if (key === "title" || key === "ageOrGrade" || key === "duration") {
+        const input = row.createEl("input", { type: "text", placeholder });
+        input.value = this.brief[key];
+        input.oninput = () => { this.brief[key] = input.value; };
+      } else {
+        const area = row.createEl("textarea", { placeholder });
+        area.rows = key === "studentWishes" || key === "teacherIntent" ? 3 : 2;
+        area.value = this.brief[key];
+        area.oninput = () => { this.brief[key] = area.value; };
+      }
+    }
+    const actions = this.briefEl.createDiv({ cls: "la-design-actions" });
+    const generate = actions.createEl("button", { cls: "mod-cta", text: "AI 生成项目草案" });
+    generate.onclick = () => void this.generate();
+    const manual = actions.createEl("button", { text: "手动新建项目" });
+    manual.onclick = () => {
+      this.close();
+      this.onManual();
+    };
+    actions.createEl("span", {
+      cls: "la-design-note",
+      text: "生成后可以继续和 AI 对话修改。AI 不会直接写文件，确认后才创建。",
+    });
+  }
+
+  private async generate(): Promise<void> {
+    if (this.busy) return;
+    if (!this.brief.title.trim() && !this.brief.studentWishes.trim() && !this.brief.teacherIntent.trim()) {
+      new Notice("至少填写项目名称、学生愿望或教师希望。");
+      return;
+    }
+    this.busy = true;
+    const notice = new Notice("AI 正在设计项目，请稍候……", 0);
+    try {
+      const draft = await generateProjectDesign(this.settings, this.frameworks, this.brief);
+      this.draft = draft;
+      this.selectedTargetKeys = new Set(draft.targets.map((target) => designTargetKey(target)));
+      this.renderDraft();
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error), 10000);
+    } finally {
+      notice.hide();
+      this.busy = false;
+    }
+  }
+
+  private renderDraft(): void {
+    if (!this.draftEl) return;
+    this.draftEl.empty();
+    if (!this.draft) return;
+    const draft = this.draft;
+    this.draftEl.createEl("h3", { text: "项目草案" });
+    if (draft.warnings.length) {
+      const warning = this.draftEl.createDiv({ cls: "la-design-warning" });
+      warning.setText(draft.warnings.join("；"));
+    }
+
+    const project = this.draftEl.createDiv({ cls: "la-design-project" });
+    const titleRow = project.createDiv({ cls: "la-design-field" });
+    titleRow.createEl("label", { text: "项目名称" });
+    const title = titleRow.createEl("input", { type: "text" });
+    title.value = draft.title;
+    title.oninput = () => { draft.title = title.value; };
+
+    const meta = project.createDiv({ cls: "la-design-grid" });
+    const typeRow = meta.createDiv({ cls: "la-design-field" });
+    typeRow.createEl("label", { text: "项目类型" });
+    const type = typeRow.createEl("select");
+    for (const value of ["项目", "课程", "活动群", "其他"] as ProjectType[]) type.createEl("option", { value, text: value });
+    type.value = draft.type;
+    type.onchange = () => { draft.type = type.value as ProjectType; };
+
+    const durationRow = meta.createDiv({ cls: "la-design-field" });
+    durationRow.createEl("label", { text: "时间安排" });
+    const duration = durationRow.createEl("input", { type: "text" });
+    duration.value = draft.duration;
+    duration.placeholder = "例如：4 周，每周 1 次";
+    duration.oninput = () => { draft.duration = duration.value; };
+
+    const drivingRow = project.createDiv({ cls: "la-design-field" });
+    drivingRow.createEl("label", { text: "驱动性问题" });
+    const driving = drivingRow.createEl("textarea");
+    driving.rows = 2;
+    driving.value = draft.drivingQuestion;
+    driving.oninput = () => { draft.drivingQuestion = driving.value; };
+
+    const outcomesRow = project.createDiv({ cls: "la-design-field" });
+    outcomesRow.createEl("label", { text: "项目成果" });
+    const outcomes = outcomesRow.createEl("textarea");
+    outcomes.rows = 2;
+    outcomes.value = draft.outcomes;
+    outcomes.oninput = () => { draft.outcomes = outcomes.value; };
+
+    this.draftEl.createEl("h3", { text: "项目目标" });
+    const targets = this.draftEl.createDiv({ cls: "la-design-targets" });
+    if (!draft.targets.length) {
+      targets.createEl("p", { cls: "la-design-warning", text: "AI 没有返回有效目标。请先补充框架目标，或手动新建项目。" });
+    }
+    for (const target of draft.targets) {
+      const key = designTargetKey(target);
+      const label = targets.createEl("label", { cls: "la-design-target" });
+      const checkbox = label.createEl("input", { type: "checkbox" });
+      checkbox.checked = this.selectedTargetKeys.has(key);
+      checkbox.onchange = () => {
+        if (checkbox.checked) this.selectedTargetKeys.add(key);
+        else this.selectedTargetKeys.delete(key);
+        this.renderDraft();
+      };
+      label.createSpan({ text: targetText(target) });
+      if (target.rationale) label.createEl("span", { cls: "la-design-rationale", text: target.rationale });
+    }
+
+    this.draftEl.createEl("h3", { text: `活动序列（${draft.activities.length}）` });
+    const activities = this.draftEl.createDiv({ cls: "la-design-activities" });
+    draft.activities.forEach((activity, index) => this.renderActivity(activities, activity, index));
+
+    const add = this.draftEl.createEl("button", { text: "+ 添加活动" });
+    add.onclick = () => {
+      draft.activities.push({
+        title: "新活动",
+        type: "课堂",
+        duration: "",
+        goalIds: [],
+        flow: [],
+        teacherMoves: [],
+        studentTasks: [],
+        materials: [],
+        observationFocus: [],
+        evidencePlan: [],
+        differentiation: [],
+        risks: [],
+      });
+      this.renderDraft();
+    };
+
+    this.draftEl.createEl("h3", { text: "让 AI 修改" });
+    const chat = this.draftEl.createDiv({ cls: "la-design-chat" });
+    const instruction = chat.createEl("textarea");
+    instruction.rows = 2;
+    instruction.placeholder = "例如：第二次活动太难了，减少访谈任务；增加一次学生自主选择。";
+    const send = chat.createEl("button", { text: "让 AI 修改草案" });
+    send.onclick = () => void this.refine(instruction.value);
+
+    const footer = this.draftEl.createDiv({ cls: "la-design-actions" });
+    const create = footer.createEl("button", { cls: "mod-cta", text: "确认并创建项目" });
+    create.onclick = () => void this.create();
+    const cancel = footer.createEl("button", { text: "取消" });
+    cancel.onclick = () => this.close();
+  }
+
+  private renderActivity(container: HTMLElement, activity: DesignActivity, index: number): void {
+    const card = container.createDiv({ cls: "la-design-card" });
+    const header = card.createDiv({ cls: "la-design-card-head" });
+    header.createEl("strong", { text: `活动 ${index + 1}` });
+    const remove = header.createEl("button", { text: "删除" });
+    remove.onclick = () => {
+      this.draft!.activities.splice(index, 1);
+      this.renderDraft();
+    };
+    const up = header.createEl("button", { text: "上移" });
+    up.disabled = index === 0;
+    up.onclick = () => {
+      const items = this.draft!.activities;
+      [items[index - 1], items[index]] = [items[index], items[index - 1]];
+      this.renderDraft();
+    };
+    const down = header.createEl("button", { text: "下移" });
+    down.disabled = index === this.draft!.activities.length - 1;
+    down.onclick = () => {
+      const items = this.draft!.activities;
+      [items[index + 1], items[index]] = [items[index], items[index + 1]];
+      this.renderDraft();
+    };
+
+    const grid = card.createDiv({ cls: "la-design-grid" });
+    const titleRow = grid.createDiv({ cls: "la-design-field" });
+    titleRow.createEl("label", { text: "活动名称" });
+    const title = titleRow.createEl("input", { type: "text" });
+    title.value = activity.title;
+    title.oninput = () => { activity.title = title.value; };
+
+    const typeRow = grid.createDiv({ cls: "la-design-field" });
+    typeRow.createEl("label", { text: "类型" });
+    const type = typeRow.createEl("select");
+    for (const value of ["课堂", "行动", "其他"] as ActivityType[]) type.createEl("option", { value, text: value });
+    type.value = activity.type;
+    type.onchange = () => { activity.type = type.value as ActivityType; };
+
+    const durationRow = grid.createDiv({ cls: "la-design-field" });
+    durationRow.createEl("label", { text: "时长" });
+    const duration = durationRow.createEl("input", { type: "text" });
+    duration.value = activity.duration;
+    duration.oninput = () => { activity.duration = duration.value; };
+
+    const goalBox = card.createDiv({ cls: "la-design-goals" });
+    goalBox.createDiv({ cls: "la-design-label", text: "活动目标（从项目目标中选择，1–2 个）" });
+    for (const target of this.draft!.targets) {
+      if (!this.selectedTargetKeys.has(designTargetKey(target))) continue;
+      const label = goalBox.createEl("label", { cls: "la-design-target" });
+      const checkbox = label.createEl("input", { type: "checkbox" });
+      checkbox.checked = activity.goalIds.includes(target.goalId);
+      checkbox.onchange = () => {
+        if (checkbox.checked) {
+          if (activity.goalIds.length >= 2) {
+            checkbox.checked = false;
+            new Notice("每个活动最多聚焦 2 个目标。");
+            return;
+          }
+          activity.goalIds.push(target.goalId);
+        } else {
+          activity.goalIds = activity.goalIds.filter((id) => id !== target.goalId);
+        }
+      };
+      label.createSpan({ text: `${target.goalId} ${target.title}` });
+    }
+
+    this.renderListField(card, "活动流程", activity.flow, "一行一步");
+    this.renderListField(card, "观察点", activity.observationFocus, "具体可观察的行为");
+    this.renderListField(card, "证据计划", activity.evidencePlan, "学生产出或记录");
+  }
+
+  private renderListField(
+    container: HTMLElement,
+    label: string,
+    values: string[],
+    placeholder: string,
+  ): void {
+    const row = container.createDiv({ cls: "la-design-field" });
+    row.createEl("label", { text: label });
+    const area = row.createEl("textarea");
+    area.rows = 3;
+    area.placeholder = placeholder;
+    area.value = lineText(values);
+    area.oninput = () => {
+      const next = lines(area.value);
+      values.splice(0, values.length, ...next);
+    };
+  }
+
+  private async refine(instruction: string): Promise<void> {
+    if (this.busy || !instruction.trim() || !this.draft) return;
+    this.busy = true;
+    const notice = new Notice("AI 正在修改项目草案……", 0);
+    try {
+      const next = await refineProjectDesign(this.settings, this.frameworks, this.brief, this.draft, instruction);
+      this.draft = next;
+      this.selectedTargetKeys = new Set(next.targets.map((target) => designTargetKey(target)));
+      this.renderDraft();
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error), 10000);
+    } finally {
+      notice.hide();
+      this.busy = false;
+    }
+  }
+
+  private async create(): Promise<void> {
+    if (this.busy || !this.draft) return;
+    const targets = this.draft.targets.filter((target) => this.selectedTargetKeys.has(designTargetKey(target)));
+    if (!targets.length) {
+      new Notice("至少保留一个项目目标。");
+      return;
+    }
+    if (!this.draft.activities.length) {
+      new Notice("至少保留一个活动。");
+      return;
+    }
+    this.busy = true;
+    const notice = new Notice("正在创建项目与活动草稿……", 0);
+    try {
+      const targetRefs = targets.map(targetRefFromDesign);
+      const projectInput: NewSeriesInput = {
+        title: this.draft.title.trim() || this.brief.title.trim() || "未命名项目",
+        type: this.draft.type,
+        mentor: "",
+        description: [this.draft.drivingQuestion, this.draft.outcomes].filter(Boolean).join("\n\n"),
+        goalsText: designGoalText(targets, targets.map((target) => target.goalId)),
+        framework_refs: designTargetsRefs(targets),
+        targets: targetRefs,
+      };
+      const project = await createSeries(this.app, this.settings, projectInput);
+      for (const [index, activity] of this.draft.activities.entries()) {
+        const activityTargets = targets.filter((target) => activity.goalIds.includes(target.goalId));
+        if (!activityTargets.length) {
+          throw new Error(`活动 ${index + 1} 没有选择项目目标。`);
+        }
+        const input: NewActivityInput = {
+          title: activity.title.trim() || `活动 ${index + 1}`,
+          type: activity.type,
+          date: todayISO(),
+          startTime: "",
+          endTime: "",
+          mentor: "",
+          participantsText: "",
+          goalsText: designGoalText(activityTargets, activity.goalIds),
+          series: project.meta.title,
+          sequence: String(index + 1),
+          groups: [],
+          framework_refs: designTargetsRefs(activityTargets),
+          targets: activityTargets.map(targetRefFromDesign),
+        };
+        await createActivity(this.app, this.settings, input);
+      }
+      await syncAllRelations(this.app, this.settings);
+      await openFile(this.app, project.notePath);
+      this.onCreated();
+      new Notice(`已创建项目「${project.meta.title}」和 ${this.draft.activities.length} 个活动草稿。`);
+      this.close();
+    } catch (error) {
+      new Notice(`创建未完全成功：${error instanceof Error ? error.message : String(error)}`, 12000);
+    } finally {
+      notice.hide();
+      this.busy = false;
+    }
+  }
+}
