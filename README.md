@@ -2,7 +2,7 @@
 
 A local-first Obsidian plugin for evidence-based literacy assessment in project-based learning.
 
-Current release: **1.0.9**.
+Current release: **1.1.0**.
 
 Literacy Teacher Workbench organizes learning as **organization → team → mentor → group → student**, collects classroom materials and observations, and turns them into evidence-linked internal reports. Approved reports can be published as curated public stories.
 
@@ -21,7 +21,7 @@ Literacy Teacher Workbench organizes learning as **organization → team → men
 - Review reports locally before PDF export or public publishing.
 - Publish approved project, action, and student stories to a public site with a two-level review.
 
-## v1.0.9 highlights
+## v1.1.0 highlights
 
 - **Public reports.** Project reports, action reports, and student profiles can be submitted as public snapshots.
 - **Two-level publishing.** The first-line team lead reviews; the organization admin publishes and can withdraw.
@@ -121,7 +121,7 @@ The product is deployed as a **single-tenant private deployment** for one organi
 ## Documentation
 
 - [Chinese user guide](docs/使用指南.md)
-- [Release notes v1.0.9](docs/release-notes-v1.0.9.md)
+- [Release notes v1.1.0](docs/release-notes-v1.1.0.md)
 - [Architecture notes](docs/架构说明.md)
 - [Compatibility matrix](docs/兼容性矩阵.md)
 - [Private deployment](docs/私有化部署手册.md)
@@ -130,7 +130,7 @@ The product is deployed as a **single-tenant private deployment** for one organi
 - [Obsidian community release record](docs/社区提交清单.md)
 - [Repository split and private deployment migration](docs/仓库拆分与私有化迁移.md)
 
-Older operation manuals are kept for historical reference only; the current feature set is described by the 1.0.9 release notes and this README.
+Older operation manuals are kept for historical reference only; the current feature set is described by the 1.1.0 release notes and this README.
 
 ## Development
 
@@ -152,7 +152,7 @@ Released under the **GNU Affero General Public License v3.0 (AGPL-3.0-only)**. Y
 
 **素养教师工作台**是一个本地优先的 Obsidian 插件，面向项目式学习中的素养评估。
 
-当前版本：**1.0.9**。
+当前版本：**1.1.0**。
 
 它按「组织 → 一线团队 → 导师 → 小组 → 同学」组织工作，按「项目 → 行动」收集课堂素材，调用导师配置的 AI 服务完成短音频转写、OCR、图像说明、证据抽取和报告草稿；素材、证据和报告保存在本地库。
 
@@ -179,4 +179,4 @@ https://action.dreamook.com/admin
 
 组织服务端代码在独立分支 `server`，不进入 Obsidian 插件发布包。采用单组织私有化部署，不做多租户 SaaS。
 
-详细用法见[使用指南](docs/使用指南.md)和[1.0.9 Release notes](docs/release-notes-v1.0.9.md)。
+详细用法见[使用指南](docs/使用指南.md)和[1.1.0 Release notes](docs/release-notes-v1.1.0.md)。
