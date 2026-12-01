@@ -36,7 +36,7 @@ function lineText(value: string[]): string {
 
 function targetText(target: DesignTarget): string {
   const level = target.expectedLevel ? `${target.expectedLevel} · ` : "";
-  const expected = target.expectedText || "未设置预期表现";
+  const expected = target.expectedText || "待观察（尚未设置 level）";
   return `${target.goalId} ${target.title}（${level}${expected}）`;
 }
 

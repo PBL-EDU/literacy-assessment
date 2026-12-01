@@ -118,7 +118,7 @@ export function designTargetKey(target: Pick<DesignTarget, "frameworkId" | "goal
 }
 
 function targetLabel(target: DesignTarget): string {
-  const expected = (target.expectedText || target.expectedLevel || "未设置").replace(/[；;]/g, "，");
+  const expected = (target.expectedText || target.expectedLevel || "待观察（尚未设置 level）").replace(/[；;]/g, "，");
   return `${target.goalId} ${target.title}（预期成果：${expected}）`;
 }
 
@@ -172,6 +172,7 @@ function normalizeTargets(raw: unknown, frameworks: FrameworkDefinition[]): { ta
     }
     const expectedLevel = asString(record.expectedLevel);
     const validLevel = framework.levels.some((level) => level.key === expectedLevel) ? expectedLevel : undefined;
+    if (!validLevel) warnings.push(`目标 ${goalId} 没有匹配的当前 level，目标 level 标记为待观察。`);
     targets.push({
       frameworkId,
       source: frameworkSource(framework),
