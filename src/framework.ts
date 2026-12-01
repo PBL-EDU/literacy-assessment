@@ -87,13 +87,18 @@ function parseTable(lines: string[]): { levels: FrameworkLevel[]; goals: Framewo
   const titleIndex = header.findIndex((h) => /目标|goal/i.test(h) && !/ID/i.test(h) && !/路径|path/i.test(h));
   const dimIndex = header.findIndex((h) => /维度|dimension/i.test(h));
   const fixed = new Set([pathIndex, idIndex, titleIndex, dimIndex].filter((i) => i >= 0));
-  const levelIndexes: Array<{ index: number; key: string }> = [];
+  const levelIndexes: Array<{ index: number; key: string; label: string }> = [];
   header.forEach((cell, index) => {
-    if (!fixed.has(index) && cell.trim()) levelIndexes.push({ index, key: cell.trim() });
+    if (fixed.has(index) || !cell.trim()) return;
+    // Framework tables often use headers like "L3 青少年8-12".
+    // Store the stable level key (L3) and keep the full header as label.
+    const match = /^\s*(L\s*\d+)\b/i.exec(cell.trim());
+    const key = match ? match[1].replace(/\s+/g, "").toUpperCase() : cell.trim();
+    levelIndexes.push({ index, key, label: cell.trim() });
   });
   if (idIndex < 0 || titleIndex < 0) errors.push("量表缺少「目标ID」或「目标」列");
   if (levelIndexes.length < 2) errors.push("量表至少需要两个 level 列");
-  const levels = levelIndexes.map((item) => ({ key: item.key, label: item.key }));
+  const levels = levelIndexes.map((item) => ({ key: item.key, label: item.label }));
   const goals: FrameworkGoal[] = [];
   for (let i = headerIndex + 1; i < lines.length; i++) {
     const line = lines[i].trim();

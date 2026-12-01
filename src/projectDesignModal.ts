@@ -66,6 +66,8 @@ export class ProjectDesignModal extends Modal {
     this.brief = {
       title: "",
       studentWishes: "",
+      studentConcerns: "",
+      constraints: "",
       teacherIntent: "",
       ageOrGrade: "",
       duration: "",
@@ -96,6 +98,8 @@ export class ProjectDesignModal extends Modal {
     const fields: Array<[keyof ProjectDesignBrief, string, string]> = [
       ["title", "项目名称", "例如：社区小店里的职业"],
       ["studentWishes", "学生愿望/兴趣", "学生最近想做什么、关心什么"],
+      ["studentConcerns", "学生担心/不希望发生的事", "可选；写学生原话，不做心理判断"],
+      ["constraints", "现实限制", "可选；天气、家长同意、能否出校门、场地等"],
       ["teacherIntent", "教师希望", "你希望学生经历什么、发展什么"],
       ["ageOrGrade", "年龄/年级", "例如：五年级"],
       ["duration", "时间安排", "例如：4 周，每周 1 次，每次 90 分钟"],
@@ -357,7 +361,7 @@ export class ProjectDesignModal extends Modal {
     duration.oninput = () => { activity.duration = duration.value; };
 
     const goalBox = card.createDiv({ cls: "la-design-goals" });
-    goalBox.createDiv({ cls: "la-design-label", text: "行动目标（从项目目标中选择，1–2 个）" });
+    goalBox.createDiv({ cls: "la-design-label", text: `行动目标（从项目目标中选择，1–2 个；已选 ${activity.goalIds.length} 个）` });
     for (const target of this.draft!.targets) {
       if (!this.selectedTargetKeys.has(designTargetKey(target))) continue;
       const label = goalBox.createEl("label", { cls: "la-design-target" });

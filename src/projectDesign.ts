@@ -11,6 +11,8 @@ import { chatJson } from "./ai";
 export interface ProjectDesignBrief {
   title: string;
   studentWishes: string;
+  studentConcerns: string;
+  constraints: string;
   teacherIntent: string;
   ageOrGrade: string;
   duration: string;
@@ -164,7 +166,11 @@ function normalizeTargets(raw: unknown, frameworks: FrameworkDefinition[]): { ta
       warnings.push(`跳过无效目标：${goalId || "缺少目标 ID"}`);
       continue;
     }
-    const framework = frameworks.find((entry) => entry.id === frameworkId);
+    let framework = frameworks.find((entry) => entry.id === frameworkId);
+    if (!framework) {
+      framework = frameworks.find((entry) => entry.goals.some((goal) => goal.id === goalId));
+      if (framework) warnings.push(`框架 ID ${frameworkId} 不存在，已按目标 ${goalId} 修正为 ${framework.id}。`);
+    }
     const goal = framework?.goals.find((entry) => entry.id === goalId);
     if (!framework || !goal) {
       warnings.push(`框架中找不到目标：${frameworkId}/${goalId}`);
@@ -230,10 +236,19 @@ function normalizeStudentSuggestions(
       const current = currentLevelFor(learner, target);
       const expectedLevel = asString(record.expectedLevel);
       const framework = frameworks.find((entry) => entry.id === target.frameworkId);
-      const valid = expectedLevel && framework?.levels.some((level) => level.key === expectedLevel)
+      let valid = expectedLevel && framework?.levels.some((level) => level.key === expectedLevel)
         ? expectedLevel
         : undefined;
       if (expectedLevel && !valid) warnings.push(`${alias} ${goalId} 的 level 无效：${expectedLevel}`);
+      if (valid && framework && current) {
+        const currentIndex = framework.levels.findIndex((level) => level.key === current.level);
+        const expectedIndex = framework.levels.findIndex((level) => level.key === valid);
+        if (currentIndex >= 0 && expectedIndex > currentIndex + 1) {
+          const capped = framework.levels[Math.min(currentIndex + 1, framework.levels.length - 1)]?.key;
+          warnings.push(`${alias} ${goalId} 的 ${valid} 超过当前 level + 1，已调整为 ${capped || current.level}。`);
+          valid = capped;
+        }
+      }
       suggestions.push({
         alias,
         student: learner.name,
@@ -290,6 +305,16 @@ function normalizeDraft(
   const studentResult = normalizeStudentSuggestions(root.studentTargets, targetResult.targets, learners, frameworks);
   const typeRaw = asString(project.type);
   const type = typeRaw === "课程" || typeRaw === "其他" ? typeRaw : "项目";
+  if (learners.length === 1) {
+    for (const target of targetResult.targets) {
+      const suggestion = studentResult.suggestions.find((item) => item.goalId === target.goalId);
+      if (!suggestion?.expectedLevel) continue;
+      target.expectedLevel = suggestion.expectedLevel;
+      const framework = frameworks.find((entry) => entry.id === target.frameworkId);
+      const goal = framework?.goals.find((entry) => entry.id === target.goalId);
+      target.expectedText = goal?.levels[suggestion.expectedLevel] || target.expectedText;
+    }
+  }
   const activities = normalizeActivities(root.activities, targetResult.targets);
   return {
     title: asString(project.title, brief.title || "未命名项目"),
@@ -329,6 +354,8 @@ function briefText(brief: ProjectDesignBrief): string {
   return [
     `项目名称：${brief.title}`,
     `学生愿望/兴趣：${brief.studentWishes}`,
+    `学生担心/不希望发生的事：${brief.studentConcerns}`,
+    `现实限制（天气/家长同意/出校门等）：${brief.constraints}`,
     `教师希望：${brief.teacherIntent}`,
     `年龄/年级：${brief.ageOrGrade}`,
     `时间：${brief.duration}`,
@@ -367,7 +394,8 @@ const SYSTEM_PROMPT = `你是「白日梦行动」的项目设计助手，服务
 6. 每个行动要有流程、教师引导、学生任务、材料、观察点、证据计划；
 7. 观察点必须具体可执行，不写“观察合作能力”这类空话；
 8. 不评价学生，不写学生姓名、负面标签或诊断；
-9. 行动要符合给定年龄、时间和材料条件；
+9. 行动要符合给定年龄、时间、材料、安全与现实限制；
+   学生明确说出的担心/不希望发生的事必须被尊重，不能为了目标强行安排；
 10. 项目目标 level 必须参考学生年级和提供的当前 level：
     - 有当前 level 时，通常选择当前 level + 1；
     - 已经是最高 level 时，选择保持/迁移/应用，不虚构更高 level；
