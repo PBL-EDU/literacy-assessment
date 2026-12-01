@@ -98,7 +98,7 @@ function parseTable(lines: string[]): { levels: FrameworkLevel[]; goals: Framewo
   });
   if (idIndex < 0 || titleIndex < 0) errors.push("量表缺少「目标ID」或「目标」列");
   if (levelIndexes.length < 2) errors.push("量表至少需要两个 level 列");
-  const levels = levelIndexes.map((item) => ({ key: item.key, label: item.label }));
+  const levels = levelIndexes.map((item) => ({ key: item.key, label: item.key }));
   const goals: FrameworkGoal[] = [];
   for (let i = headerIndex + 1; i < lines.length; i++) {
     const line = lines[i].trim();

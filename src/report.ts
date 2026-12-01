@@ -129,7 +129,7 @@ export function renderActivityReport(a: ActivityAssessment): string {
   if ((a.targets ?? []).length && (a.students ?? []).length) {
     lines.push("### 同学目标对照");
     lines.push("");
-    lines.push("| 同学 | 目标 | 当前 level | 基础期望 | 个性化期望 | 本次评估 |");
+    lines.push("| 同学 | 目标 | 当前 level | 项目期望 | 个性化期望 | 本次评估 |");
     lines.push("| --- | --- | --- | --- | --- | --- |");
     for (const student of a.students ?? []) {
       for (const target of a.targets ?? []) {

@@ -571,7 +571,7 @@ export class NewActivityModal extends Modal {
           text: `${student} · ${target.title}：当前 ${current.level} → 期望 ${target.expectedLevel}，差 ${difference} 级`,
         });
         const select = row.createEl("select", { cls: "la-target-level" });
-        select.createEl("option", { text: "保持基础", value: "" });
+        select.createEl("option", { text: "跟随项目目标", value: "" });
         for (const level of framework.levels) {
           const option = select.createEl("option", { text: level.label, value: level.key });
           const existing = (this.studentTargets[student] ?? []).find(
